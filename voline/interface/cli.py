@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from voline.configuration import charger_config, ErreurConfiguration
 from voline.core.cerveau import Cerveau
 from voline.memory.memoire import Memoire
-from voline.moteur.neuronal import MoteurGGUF, ErreurMoteur
+from voline.moteur.proprietaire import MoteurVoline, creer_moteur
 from voline.moteur.prompt import PROMPT_SYSTEME
 
 BANNIERE = r"""
@@ -29,7 +29,7 @@ BANNIERE = r"""
   ╚██╗ ██╔╝██║   ██║██║     ██║██║╚██╗██║██╔══╝
    ╚████╔╝ ╚██████╔╝███████╗██║██║ ╚████║███████╗
     ╚═══╝   ╚═════╝ ╚══════╝╚═╝╚═╝  ╚═══╝╚══════╝
-     IA locale · moteur neuronal GGUF · mémoire persistante
+     IA locale · cerveau GGUF maison · mémoire persistante
 """
 
 AIDE = """Commandes :
@@ -62,9 +62,9 @@ def afficher_memoire(cerveau):
 
 
 def demarrer_cerveau(config: dict):
-    """Charge le moteur GGUF puis le cerveau. Lève ErreurMoteur si échec."""
+    """Charge le moteur (maison ou llama.cpp) puis le cerveau."""
     memoire = Memoire()
-    moteur = MoteurGGUF(config, PROMPT_SYSTEME)
+    moteur = creer_moteur(config, PROMPT_SYSTEME)
     return Cerveau(memoire, moteur), moteur
 
 

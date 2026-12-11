@@ -1,9 +1,12 @@
 # VOLINE AI
 
 VOLINE est une intelligence artificielle conversationnelle **locale et
-indépendante** : son moteur neuronal charge un modèle GGUF directement
-dans le projet (llama.cpp, via `llama-cpp-python`) — sans Ollama, sans
-serveur, sans API externe, sans abonnement.
+indépendante**, sans Ollama, sans serveur, sans API externe, sans
+abonnement. Son GGUF à elle (fabriqué et entraîné par le projet) est lu
+et fait parler par **son propre moteur, écrit dans le projet** (numpy,
+aucun moteur externe). Un modèle GGUF téléchargé (Qwen, Llama...) reste
+possible : il passe alors par `llama-cpp-python`, installé au besoin
+avec `pip install llama-cpp-python` (non requis pour VOLINE elle-même).
 
 ## Installation
 
@@ -38,20 +41,26 @@ erreur claire avec la marche à suivre.
 VOLINE peut aussi **fabriquer son propre fichier GGUF** : un modèle
 génératif from scratch (transformeur écrit à la main, initialisé
 aléatoirement), entraîné sur son corpus, puis exporté au format GGUF
-pour tourner dans llama.cpp. Aucun poids pré-entraîné n'est chargé à
-aucune étape — et le GGUF est écrit **directement par le projet** :
-aucun dépôt à cloner, aucun convertisseur externe. Chaîne validée de
-bout en bout : modèle entraîné → GGUF → chargé par llama.cpp →
-génération fonctionnelle.
+Aucun poids pré-entraîné n'est chargé à aucune étape — et le GGUF est
+écrit **directement par le projet** : aucun dépôt à cloner, aucun
+convertisseur externe. Il est ensuite **relu par le moteur maison de
+VOLINE** (`voline/moteur/proprietaire.py`) qui exécute le transformeur
+en numpy : la chaîne complète — modèle entraîné → GGUF → lecture →
+génération — tient dans le projet, sans llama.cpp. Le moteur numpy
+retrouve exactement les calculs du modèle PyTorch entraîné (écart
+< 0.001 sur les logits).
 
 ```bash
 python entrainer_generateur.py                 # config démo (CPU, quelques minutes)
 python entrainer_generateur.py --reprendre     # continue l'entraînement sur corpus enrichi
 python entrainer_generateur.py --grand         # config sérieuse (GPU conseillé)
 
-pip install gguf                               # bibliothèque qui écrit le format GGUF
 python exporter_gguf.py                        # → data/modeles/voline.gguf
+python main.py                                 # VOLINE parle avec son propre GGUF
 ```
+
+(`gguf`, la bibliothèque qui écrit/lit le format, est dans
+`requirements.txt`.)
 
 Le corpus de départ est dans `corpus/` :
 
@@ -110,7 +119,9 @@ python entrainer.py --epoques 60
 | `nb_echanges_memoire` | nombre d'échanges récents envoyés au modèle (6) |
 | `seuil_intention` | seuil de confiance sous lequel le classifieur neuronal prend le relais (0.35) |
 | `dossier_neurone` | dossier du cerveau entraîné (`data/neurone`) |
-| `threads` | cœurs CPU utilisés (0 = automatique) |
+| `dossier_tokeniseur` | tokeniseur du modèle génératif (`data/generatif/tokeniseur`) |
+| `top_k` | échantillonnage : nombre de tokens candidats (40 ; 0 = tous) |
+| `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
 la clé `modele`.
@@ -149,7 +160,8 @@ voline/
 │   ├── cerveau_regles.py  cœur à règles historique (repli sans modèle, tests)
 │   └── personnalite.py    personnalité historique + formulations variées
 ├── moteur/
-│   ├── neuronal.py        chargement GGUF direct (llama-cpp-python) + génération
+│   ├── neuronal.py        chargement GGUF externe (llama-cpp-python) + génération
+│   ├── proprietaire.py    moteur maison de VOLINE : lecture GGUF + transformeur numpy
 │   └── prompt.py          prompt système (personnalité) + contexte mémoire
 ├── knowledge/
 │   ├── donnees.py         connaissances de départ, écrites à la main
@@ -165,7 +177,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     90 tests (moteur, mémoire, conversations, compréhension, neurone, génératif)
+tests/                     98 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)
@@ -211,7 +223,7 @@ python -m unittest discover -s tests -v
 1. ✅ Architecture + cœur conversationnel
 2. ✅ Compréhension du français (normalisation, intentions, entités)
 3. ✅ Mémoire persistante (profil, corrections, connaissances)
-4. ✅ Moteur neuronal GGUF intégré (llama.cpp, 100 % local)
+4. ✅ Moteur neuronal GGUF intégré (100 % local, moteur maison pour le GGUF de VOLINE)
 5. ✅ Conversation naturelle générée par le modèle
 6. ✅ Apprentissage hors utilisation (réseau from scratch + collecte)
 7. ✅ Chaîne générative complète : tokeniseur + transformeur + entraînement + export GGUF maison
@@ -222,13 +234,14 @@ python -m unittest discover -s tests -v
 ## Règles du projet
 
 - Fonctionnement 100 % local, aucun service ni API d'IA externe.
-- Pas d'Ollama : le GGUF est chargé directement par le projet.
+- Pas d'Ollama, pas de llama.cpp à installer : le GGUF de VOLINE est
+  écrit, relu et fait parler par le projet lui-même.
 - Le réseau entraîné par `entrainer.py` est construit de toutes pièces :
   initialisation aléatoire, rétropropagation et Adam écrits à la main
   (numpy fait les calculs, il ne pense pas).
 - Idem pour le modèle génératif : transformeur écrit à la main,
-  initialisation aléatoire, entraîné sur le corpus du projet. llama.cpp
-  ne sert qu'à convertir le format et à exécuter le modèle.
+  initialisation aléatoire, entraîné sur le corpus du projet. L'export
+  GGUF et le moteur qui la fait parler sont écrits dans le projet.
 - Le fichier GGUF est remplaçable en une ligne de config.
 - Les fonctionnalités validées ne sont jamais cassées par les suivantes.
 - Priorité à la conversation naturelle avant toute spécialisation.

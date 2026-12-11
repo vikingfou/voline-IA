@@ -1,7 +1,10 @@
-"""Moteur neuronal de VOLINE : chargement direct d'un modèle GGUF.
+"""Moteur neuronal de VOLINE : chargement d'un modèle GGUF externe.
 
-Le moteur utilise llama-cpp-python (les liaisons Python de llama.cpp)
-pour charger un fichier GGUF directement dans le processus, sans Ollama,
+Pour le GGUF de VOLINE elle-même, le projet utilise son propre moteur
+maison (voline/moteur/proprietaire.py) : aucun moteur externe n'est
+nécessaire. Ce module ne sert que pour un modèle GGUF téléchargé
+(Qwen, Llama...) : il utilise llama-cpp-python (les liaisons Python de
+llama.cpp) pour le charger directement dans le processus, sans Ollama,
 sans serveur, sans API externe : tout tourne en local, dans le projet.
 
 Détection du modèle :
@@ -29,15 +32,21 @@ MESSAGE_INSTALLATION = (
 MESSAGE_MODELE_MANQUANT = (
     "Aucun fichier GGUF trouvé.\n"
     "\n"
-    "1. Télécharge un modèle au format GGUF, par exemple :\n"
+    "1. Crée le cerveau de VOLINE elle-même :\n"
+    "      python entrainer_generateur.py\n"
+    "      python exporter_gguf.py\n"
+    "   (son GGUF atterrit dans data/modeles/voline.gguf)\n"
+    "2. Ou télécharge un modèle externe au format GGUF, par exemple :\n"
     "   - https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF\n"
     "   - https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF\n"
     "   (choisis un fichier *Q4_K_M.gguf : bon équilibre taille/qualité)\n"
-    "2. Place-le dans : data/modeles/\n"
-    "3. Relance VOLINE.\n"
+    "   et place-le dans : data/modeles/\n"
     "\n"
     "Tu peux aussi indiquer le chemin exact du fichier dans config.json\n"
-    "avec la clé « modele »."
+    "avec la clé « modele ».\n"
+    "\n"
+    "À noter : le GGUF de VOLINE parle avec le moteur maison du projet\n"
+    "(sans llama.cpp) ; un modèle externe a besoin de llama-cpp-python."
 )
 
 
