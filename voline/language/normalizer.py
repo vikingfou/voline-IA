@@ -115,6 +115,11 @@ def corriger_mot(mot: str) -> str:
     if cle in VOCABULAIRE_CLES:
         return VOCABULAIRE_CLES[cle]
 
+    # les formes apostrophées (m'appelle, j'ai, qu'est-ce) portent la
+    # grammaire : jamais de correction phonétique dessus
+    if "'" in bas:
+        return bas
+
     # un mot avec une majuscule est probablement un nom propre : on ne
     # doit pas le « corriger » (Eole ≠ école)
     if any(c.isupper() for c in mot):

@@ -1,25 +1,28 @@
-"""Cœur conversationnel de VOLINE.
+"""Cœur conversationnel de VOLINE — pipeline de compréhension.
 
-Le cerveau orchestre les modules : il normalise le message, identifie
-l'intention, interroge sa mémoire, raisonne sur le contexte, puis
-construit la réponse avec sa personnalité.
+Chaque message suit sept étapes :
+1. compréhension (normalisation + analyse sémantique) ;
+2. identification de l'intention (score la plus élevée) ;
+3. examen du contexte (attentes en cours, sujet courant, dernière info) ;
+4. consultation de la mémoire (profil, connaissances, échanges) ;
+5. utilisation des connaissances structurées ;
+6. construction d'une réponse adaptée ;
+7. vérification de cohérence (la réponse répond-elle à la question ?).
 
-Boucles d'apprentissage gérées ici :
-- présentation (« je m'appelle X ») → mémorise le prénom ;
-- enseignement explicite (« retiens que X est Y ») → confiance 1.0 ;
-- enseignement implicite : quand VOLINE ne sait pas et que la phrase
-  suivante de l'utilisateur ressemble à une réponse, elle l'associe au
-  dernier sujet inconnu (confiance 0.9) et demande confirmation ;
-- « et toi ? » → répond en fonction de sa dernière question.
+Si VOLINE ne comprend pas, elle demande une précision au lieu de
+changer de sujet. Les informations confirmées ne sont jamais remplacées
+par des suppositions : seule une correction explicite les modifie.
 """
 
 import re
 import time
 
-from voline.language import normalizer, intent as intentions
+from voline.language import normalizer
+from voline.language.analyseur import analyser, MOTS_VIDES_SUJET
 from voline.knowledge.base import BaseDeConnaissances
 from voline.memory.memoire import Memoire
 from voline.core import personnalite
+from voline.reasoning import problemes
 
 JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -36,131 +39,411 @@ class Cerveau:
         self.memoire = memoire or Memoire()
         self.savoir = BaseDeConnaissances(self.memoire)
         self.premier_contact = self.memoire.compter_echanges() == 0
-        if not self.premier_contact:
-            self.prenom = self.memoire.connaitre("prenom de l'utilisateur")
-        else:
-            self.prenom = None
+        self.prenom = self.memoire.profil_lire("prenom")
+        self.pseudo = self.memoire.profil_lire("pseudo")
+        self.attente_correction = None
+        if self.premier_contact:
+            self.memoire.attente_presentation = True
 
     # ---- point d'entrée ----------------------------------------------------
 
     def repondre(self, brut: str) -> str:
         """Traite un message utilisateur brut et retourne la réponse."""
-        message = self._preparer(brut)
+        analyse = analyser(brut, normalizer.normaliser(brut))
         self.memoire.ajouter_echange("utilisateur", brut)
 
-        reponse = self._router(message)
+        reponse = self._pipeline(analyse)
+        reponse = self._verifier(analyse, reponse)
+
         self.memoire.ajouter_echange("voline", reponse)
         return reponse
 
-    # ---- analyse ------------------------------------------------------------
+    # ---- pipeline : intention → contexte → réponse -------------------------
 
-    def _preparer(self, brut: str) -> intentions.Message:
-        texte = normalizer.nettoyer(brut)
-        return intentions.Message(
-            brut=brut,
-            normalise=normalizer.normaliser(brut),
-            est_question="?" in texte,
-            est_exclamation="!" in texte,
-        )
+    def _pipeline(self, analyse) -> str:
+        intention = analyse.intention
 
-    def _router(self, message: intentions.Message) -> str:
-        intention = intentions.analyser(message)
-
-        # contexte : l'utilisateur répond à une question que VOLINE a posée
-        if self.memoire.attente_apprentissage and intention.type in (
-            "DISCOURS", "AFFIRMATION", "QUESTION_LIBRE"
-        ):
-            return self._apprendre_implicite(message.normalise)
-        if self.memoire.attente_presentation and intention.type in (
-            "DISCOURS", "AFFIRMATION"
-        ):
-            return self._retenir_prenom(message.normalise)
+        # corrections en attente de confirmation
+        if self.attente_correction and intention == "AFFIRMATION":
+            attribut, valeur = self.attente_correction
+            self.attente_correction = None
+            return self._appliquer_correction(attribut, valeur, forcer=True)
 
         gestions = {
-            "HEURE_DATE": self._heure_date,
-            "CAPITALE": self._capitale,
-            "LOCALISATION": self._localisation,
-            "QUI_EST": self._qui_est,
-            "QUE_VEUT_DIRE": self._que_veut_dire,
-            "CALCUL": self._calculer,
-            "SALUTATION": self._salutation,
             "AUREVOIR": self._aurevoir,
+            "SALUTATION": self._salutation,
+            "MERCI": lambda a: personnalite.merci(),
+            "PLEASANTERIE": lambda a: personnalite.lance_blague(),
+            "CHANGEMENT_SUJET": self._changer_sujet,
+            "REPRENDRE": self._reprendre,
+            "HEURE_DATE": self._heure_date,
+            "CALCUL": self._calculer,
+            "PRESENTATION": self._presentation,
+            "PSEUDO": self._pseudo,
+            "QUESTION_PROFIL": self._question_profil,
+            "CORRECTION": self._correction,
+            "HUMEUR_POSITIVE": lambda a: personnalite.humeur_positive(),
+            "HUMEUR_NEGATIVE": lambda a: personnalite.humeur_negative(),
             "COMMENT_VA": self._comment_va,
             "ET_TOI": self._et_toi,
-            "MERCI": lambda m: personnalite.merci(),
-            "PRESENTATION": self._presentation,
-            "DEMANDER_NOM": lambda m: personnalite.demande_nom(),
-            "DEMENDER_AGE": lambda m: personnalite.donne_age(),
-            "HUMEUR_POSITIVE": lambda m: personnalite.humeur_positive(),
-            "HUMEUR_NEGATIVE": lambda m: personnalite.humeur_negative(),
-            "APPRENDRE": self._apprendre_explicite,
-            "BLAGUE": lambda m: personnalite.lance_blague(),
-            "CAPACITES": lambda m: personnalite.capacites(),
-            "CONFIANCE": lambda m: personnalite.critique(),
-            "COMPLIMENT": lambda m: personnalite.compliment(),
+            "COMPLIMENT": lambda a: personnalite.compliment(),
+            "CRITIQUE": lambda a: personnalite.critique(),
             "OUBLIER": self._oublier,
         }
 
-        if intention.type in gestions:
-            return gestions[intention.type](message)
+        if intention in gestions:
+            reponse = gestions[intention](analyse)
+            if intention != "SALUTATION" or not self.premier_contact:
+                return reponse
 
-        return self._raisonner(message, intention)
+        # questions : routage par type
+        if intention == "QUESTION" or analyse.type_question:
+            reponse = self._repondre_question(analyse)
+            if reponse:
+                return reponse
 
-    # ---- raisonnement (étape 5, version de base) ---------------------------
+        # information donnée volontairement
+        if analyse.entites:
+            return self._enregistrer_infos(analyse)
 
-    def _raisonner(self, message, intention) -> str:
-        texte = message.normalise
+        if intention == "APPRENDRE":
+            return self._apprendre_explicite(analyse)
 
-        # cas 1 : question sur une connaissance (apprise ou base intégrée)
-        if intention.type in ("QUESTION_LIBRE", "DEMANDE_DEF", "DEMANDE_SOUVENIR"):
-            sujet = intention.slots.get("sujet") or self._extraire_sujet(texte)
-            if sujet:
+        # réponse à une attente en cours (uniquement si le message
+        # ressemble vraiment à une réponse : courte ou de la forme X est Y,
+        # jamais une nouvelle question)
+        if self.memoire.attente_apprentissage and intention in (
+            "DISCOURS", "AFFIRMATION"
+ ):
+            premier_mot = analyse.normalise.split()[0] if analyse.normalise else ""
+            interrogatif = premier_mot in (
+                "quel", "quelle", "quels", "quelles", "quand", "comment",
+                "où", "ou", "combien", "pourquoi", "qui", "quoi", "est-ce",
+            )
+            reponse_probable = (self._decouper_fait(analyse.normalise)
+                                or len(analyse.normalise.split()) <= 4) and not interrogatif
+            if reponse_probable:
+                return self._apprendre_implicite(analyse.normalise)
+
+        if analyse.donnee:
+            reponse = self._retenir_definition(analyse)
+            self.memoire.attente_apprentissage = None
+            return reponse
+
+        if self.memoire.attente_presentation and intention in ("DISCOURS", "AFFIRMATION"):
+            return self._enregistrer_prenom(analyse.normalise)
+
+        return self._pas_compris(analyse)
+
+    # ---- étape 7 : vérification -------------------------------------------
+
+    def _verifier(self, analyse, reponse: str) -> str:
+        """Vérifie la cohérence réponse ↔ question."""
+        if not reponse or not reponse.strip():
+            return personnalite.demande_precision()
+        if analyse.est_question and self._reponse_hors_sujet(analyse, reponse):
+            return personnalite.demande_precision()
+        return reponse
+
+    @staticmethod
+    def _reponse_hors_sujet(analyse, reponse: str) -> bool:
+        marques_incomprehension = (
+            "peu importe", "reparle", "pas compris", "précision",
+            "reformul", "en reparler",
+        )
+        return any(marque in reponse.lower() for marque in marques_incomprehension)
+
+    def _pas_compris(self, analyse) -> str:
+        if self.memoire.attente_presentation:
+            return personnalite.demande_prenom()
+        if self.prenom:
+            return (
+                f"Je ne suis pas sûre d'avoir compris, {self.prenom}. "
+                "Tu peux reformuler ?"
+            )
+        return personnalite.demande_precision()
+
+    # ---- questions ----------------------------------------------------------
+
+    def _repondre_question(self, analyse):
+        type_q = analyse.type_question or "generale"
+        texte = analyse.normalise
+        # une question déplace l'attention : les corrections à venir
+        # viseront la question, plus la dernière info personnelle
+        self.memoire.derniere_info = None
+
+        if type_q == "profil":
+            return self._question_profil(analyse)
+
+        if type_q == "combien":
+            probleme = problemes.resoudre(texte)
+            if probleme:
+                return probleme
+            return self._calculer(analyse)
+
+        if type_q == "pourquoi":
+            return self._question_pourquoi(analyse)
+
+        if type_q in ("capitale", "localisation", "personne", "definition",
+                      "generale", "quel", "comment", "quand"):
+            reponse = self._chercher_savoir(analyse, type_q)
+            if reponse:
+                return reponse
+            if type_q == "comment":
+                return personnalite.capacites()
+            if type_q == "quand":
+                return self._heure_date(analyse)
+
+        # question sans réponse connue : demande d'apprentissage
+        sujet = self._extraire_sujet(texte)
+        if sujet:
+            self.memoire.sujet_courant = sujet
+            self.memoire.attente_apprentissage = sujet
+            self.memoire.derniere_question = texte
+            self.memoire.derniere_info = None
+            return personnalite.demande_apprentissage(sujet)
+        return personnalite.demande_precision()
+
+    def _chercher_savoir(self, analyse, type_q):
+        texte = analyse.normalise
+        if type_q == "capitale":
+            extraction = re.search(
+                r"(?:capitale|capital)\s+(?:d[e']|du|des|de la|de l')\s*(.+)", texte)
+            if not extraction:
+                return None
+            sujet = extraction.group(1).strip(" ?!.")
+            valeur, nom = self.savoir.attribut(sujet, "capitale")
+            if valeur:
+                self.memoire.sujet_courant = nom
+                return personnalite.fait_capitale(nom, valeur)
+            self.memoire.attente_apprentissage = f"capitale de {sujet}"
+            return personnalite.demande_apprentissage(f"la capitale de {sujet}")
+
+        if type_q == "localisation":
+            extraction = re.search(
+                r"(?:où se trouve|ou se trouve|où est situé|dans quel pays"
+                r"|dans quelle ville|dans quelle région|où est)\s*(.+)", texte)
+            if not extraction:
+                return None
+            sujet = extraction.group(1).strip(" ?!.")
+            valeur, nom = self.savoir.attribut(sujet, "pays")
+            if valeur:
+                self.memoire.sujet_courant = nom
+                return personnalite.fait_localisation(nom, valeur)
+            self.memoire.attente_apprentissage = f"où se trouve {sujet}"
+            return personnalite.demande_apprentissage(f"où se trouve {sujet}")
+
+        if type_q == "personne":
+            sujet = re.sub(r"^qui (est|était|etait|sont)\s*", "", texte).strip(" ?!.")
+            if not sujet:
+                return None
+            definition, type_sujet = self.savoir.definition(sujet)
+            if definition:
                 self.memoire.sujet_courant = sujet
-                definition, type_sujet = self.savoir.definition(sujet)
-                if definition:
-                    if type_sujet == "appris":
-                        return personnalite.fait_reconnu(sujet, definition)
-                    return personnalite.fait_definition(sujet, definition, type_sujet)
-                self.memoire.attente_apprentissage = sujet
-                self.memoire.derniere_question = None
-                return personnalite.demande_apprentissage(sujet)
+                if type_sujet == "personne":
+                    attributs = self.savoir.attributs_connus(sujet)
+                    return personnalite.fait_personne(
+                        sujet, definition, attributs.get("connu pour"))
+                return personnalite.fait_definition(sujet, definition, type_sujet)
+            self.memoire.attente_apprentissage = sujet
+            return personnalite.demande_apprentissage(sujet)
 
-        # cas 2 : affirmation nommée « X est Y » → connaissance candidate
-        decouverte = self._detecter_definition(texte)
-        if decouverte:
-            sujet, valeur = decouverte
-            if self.memoire.connaitre(sujet):
-                return personnalite.fait_reconnu(sujet, self.memoire.connaitre(sujet))
-            self.memoire.retenir(sujet, valeur, source="hypothèse", confiance=0.5)
-            return personnalite.demande_confirmation(f"{sujet} est {valeur}")
-
-        # cas 3 : question libre inconnue
-        if intention.type == "QUESTION_LIBRE":
+        sujet = None
+        extraction = re.search(
+            r"(?:c'est quoi|qu'est-ce que|qu'est-ce qu'|que veut dire"
+            r"|que signifie|tu sais ce que c'est)\s+(.+)", texte)
+        if extraction:
+            sujet = extraction.group(1).strip(" ?!.")
+        else:
             sujet = self._extraire_sujet(texte)
-            if sujet:
-                self.memoire.attente_apprentissage = sujet
-            return personnalite.ignore(sujet)
+        if not sujet:
+            return None
 
-        # cas 4 : conversation libre → relance avec le contexte
-        return self._relancer(message)
+        self.memoire.sujet_courant = sujet
+        definition, type_sujet = self.savoir.definition(sujet)
+        if definition:
+            if type_sujet == "appris":
+                return personnalite.fait_reconnu(sujet, definition)
+            return personnalite.fait_definition(sujet, definition, type_sujet)
 
-    def _relancer(self, message) -> str:
-        if self.memoire.sujet_courant:
+        if sujet == self.memoire.attente_apprentissage:
+            return personnalite.demande_apprentissage(sujet)
+        self.memoire.attente_apprentissage = sujet
+        return personnalite.demande_apprentissage(sujet)
+
+    def _question_pourquoi(self, analyse) -> str:
+        texte = analyse.normalise
+        sujet = re.sub(r"^pourquoi\s+(?:est-ce que\s+)?", "", texte).strip(" ?!.")
+        sujet = re.sub(r"^(le|la|les|l'|un|une)\s+", "", sujet)
+        sujet = sujet.split()[0] if sujet.split() else ""
+        self.memoire.sujet_courant = sujet
+
+        valeur, nom = self.savoir.attribut(sujet, "pourquoi")
+        if valeur:
+            return f"Alors ! {nom.capitalize()} : {valeur}"
+
+        definition, type_sujet = self.savoir.definition(sujet)
+        if definition:
+            return (
+                f"{sujet}, c'est {definition}. "
+                "Pour le « pourquoi » exact, je ne sais pas encore... tu peux m'apprendre ?"
+            )
+        self.memoire.attente_apprentissage = f"pourquoi {sujet}"
+        return personnalite.demande_apprentissage(f"pourquoi {sujet}")
+
+    def _question_profil(self, analyse) -> str:
+        texte = analyse.normalise
+        if re.search(r"habite|vis", texte):
+            valeur = self.memoire.profil_lire("habitation")
+            if valeur:
+                return f"Tu habites {valeur}, je m'en souviens !"
+            return "Tu ne m'as pas encore dit où tu habites !"
+        if re.search(r"j'aime|d[eé]teste|goûts", texte):
+            valeur = self.memoire.profil_lire("aime")
+            if valeur:
+                return f"Tu aimes {valeur}, je m'en souviens !"
+            return "Tu ne me l'as pas encore dit ! C'est quoi ?"
+        if re.search(r"pseudo|surnom", texte):
+            valeur = self.pseudo
+            if valeur:
+                return f"Ton pseudo, c'est {valeur} !"
+            return "Tu ne m'as pas encore donné ton pseudo ! Il est quoi ?"
+        valeur = self.prenom
+        if valeur:
+            return personnalite.fait_prenom(valeur)
+        self.memoire.attente_presentation = True
+        return personnalite.demande_prenom()
+
+    # ---- informations personnelles ------------------------------------------
+
+    def _presentation(self, analyse) -> str:
+        nom = analyse.entites.get("prenom")
+        return self._enregistrer_prenom(nom or analyse.normalise)
+
+    def _pseudo(self, analyse) -> str:
+        pseudo = analyse.entites.get("pseudo")
+        if not pseudo:
+            return personnalite.demande_precision()
+        return self._enregistrer_pseudo(pseudo)
+
+    def _enregistrer_prenom(self, texte: str) -> str:
+        nom = texte.strip(" .!?")
+        nom = re.sub(
+            r"^(?:je m'appelle|moi c'est|moi je suis|je suis|mon nom est"
+            r"|mon prénom est|mon prénom c'est|s'appelle)\s+", "", nom)
+        if len(nom.split()) > 2 or len(nom) < 2 or not nom.replace("-", "").isalpha():
+            self.memoire.attente_presentation = False
+            return "Bon, peu importe ! On peut bavarder d'autre chose si tu veux"
+        nom = nom.split()[0].capitalize()
+        if self.prenom and self.prenom != nom:
+            self.attente_correction = ("prenom", nom)
+            return personnalite.demande_confirmation_correction(self.prenom, nom)
+        self.prenom = nom
+        self.premier_contact = False
+        self.memoire.profil_retenir("prenom", nom, statut="confirme")
+        self.memoire.derniere_info = {"prenom": nom}
+        self.memoire.attente_presentation = False
+        return personnalite.salutation(nom) + " J'ai bien retenu ton prénom !"
+
+    def _enregistrer_pseudo(self, pseudo: str) -> str:
+        ancien = self.pseudo
+        if ancien and ancien != pseudo:
+            self.attente_correction = ("pseudo", pseudo)
+            return personnalite.demande_confirmation_correction(ancien, pseudo)
+        self.pseudo = pseudo
+        self.memoire.profil_retenir("pseudo", pseudo, statut="confirme")
+        self.memoire.derniere_info = {"pseudo": pseudo}
+        return personnalite.fait_pseudo(pseudo)
+
+    def _enregistrer_infos(self, analyse) -> str:
+        """Stocke les informations personnelles données (lieu, goûts...)."""
+        reponses = []
+        for attribut, valeur in analyse.entites.items():
+            if attribut == "prenom":
+                reponses.append(self._enregistrer_prenom(valeur))
+                continue
+            if attribut == "pseudo":
+                reponses.append(self._enregistrer_pseudo(valeur))
+                continue
+            confirmé = self.memoire.profil_retenir(attribut, valeur, statut="confirme")
+            if confirmé or self.memoire.profil_lire(attribut) == valeur:
+                reponses.append(personnalite.fait_info_personnelle(attribut, valeur))
+        self.memoire.derniere_info = analyse.entites
+        if reponses:
+            return " ".join(reponses)
+        return self._pas_compris(analyse)
+
+    # ---- corrections ----------------------------------------------------------
+
+    def _correction(self, analyse) -> str:
+        nouvelle = analyse.correction[1] if analyse.correction else ""
+        cible = analyse.correction[0] if analyse.correction else "utilisateur"
+        if self.attente_correction:
+            attribut, _ = self.attente_correction
+            return self._appliquer_correction(attribut, nouvelle, forcer=True)
+
+        # « c'est faux / tu te trompes » : VOLINE corrige ses connaissances
+        if cible == "voline":
             sujet = self.memoire.sujet_courant
-            return personnalite.demande_confirmation(
-                f"qu'on parlait de {sujet}"
-            ).replace("c'est bien ça ?", "on en reparle ?")
-        if not self.prenom:
-            self.memoire.attente_presentation = True
-            return "Au fait, je ne connais pas encore ton prénom ! Tu t'appelles comment ?"
-        return personnalite.salutation(self.prenom)
+            if sujet and nouvelle:
+                ancienne_valeur = self.memoire.connaitre(sujet)
+                if ancienne_valeur and ancienne_valeur.lower() != nouvelle.lower():
+                    self.memoire.retenir(sujet, nouvelle, source="correction utilisateur")
+                    self.memoire.ajouter_echange(
+                        "correction", f"{sujet}: {ancienne_valeur} → {nouvelle}")
+                    return personnalite.fait_correction(sujet, ancienne_valeur, nouvelle)
+                if self.memoire.attente_apprentissage == sujet:
+                    self.memoire.attente_apprentissage = nouvelle
+                    self.memoire.sujet_courant = nouvelle
+                    return personnalite.redirection_sujet(nouvelle)
+            if nouvelle:
+                return personnalite.demande_precision_sur_correction(nouvelle)
+            return personnalite.demande_precision()
 
-    # ---- apprentissage -------------------------------------------------------
+        # « je voulais dire / en fait » : l'utilisateur rectifie sa propre info
+        derniere = self.memoire.derniere_info
+        if not derniere and nouvelle and self.memoire.attente_apprentissage:
+            self.memoire.attente_apprentissage = nouvelle
+            self.memoire.sujet_courant = nouvelle
+            return personnalite.redirection_sujet(nouvelle)
+        if derniere:
+            attribut, ancienne_valeur = next(iter(derniere.items()))
+            if nouvelle and nouvelle.lower() != ancienne_valeur.lower():
+                if attribut in ("prenom", "pseudo"):
+                    return self._appliquer_correction(attribut, nouvelle, forcer=True)
+                if attribut == "definition" and self.memoire.connaitre(ancienne_valeur):
+                    self.memoire.retenir(ancienne_valeur, nouvelle,
+                                         source="correction utilisateur")
+                    self.memoire.derniere_info = None
+                    return personnalite.fait_correction(ancienne_valeur,
+                                                        "(ancienne définition)", nouvelle)
+                self.memoire.profil_retenir(attribut, nouvelle, statut="confirme", forcer=True)
+                self.memoire.derniere_info = {attribut: nouvelle}
+                return personnalite.fait_correction(attribut, ancienne_valeur, nouvelle)
 
-    def _apprendre_explicite(self, message) -> str:
-        fait = self.memoire.attente_apprentissage
-        intention = intentions.analyser(message)
-        brut = intention.slots.get("fait") or message.normalise
+        if nouvelle:
+            return personnalite.demande_precision_sur_correction(nouvelle)
+        return personnalite.demande_precision()
+
+    def _appliquer_correction(self, attribut: str, valeur: str, forcer: bool) -> str:
+        ancienne_valeur = self.memoire.profil_lire(attribut)
+        if not valeur or (ancienne_valeur and valeur.lower() == ancienne_valeur.lower()):
+            self.attente_correction = None
+            return personnalite.correction_abandonnee()
+        valeur = valeur.split()[0].capitalize()
+        self.memoire.profil_retenir(attribut, valeur, statut="confirme", forcer=True)
+        if attribut == "prenom":
+            self.prenom = valeur
+        elif attribut == "pseudo":
+            self.pseudo = valeur
+        self.attente_correction = None
+        return personnalite.fait_correction(attribut, ancienne_valeur, valeur)
+
+    # ---- apprentissage ---------------------------------------------------------
+
+    def _apprendre_explicite(self, analyse) -> str:
+        brut = re.sub(r"^(apprends que|retiens que|note que)s?\s+", "",
+                      analyse.normalise)
         decoupe = self._decouper_fait(brut)
         if not decoupe:
             self.memoire.attente_apprentissage = None
@@ -175,9 +458,11 @@ class Cerveau:
     def _apprendre_implicite(self, reponse: str) -> str:
         sujet = self.memoire.attente_apprentissage
         valeur = reponse.strip(" .!?")
-        if len(valeur) < 2 or intentions.analyser(
-            intentions.Message(valeur, valeur)
-        ).type == "NEGATION":
+        # « X c'est Y » : la réponse utile est toujours Y
+        decoupe = self._decouper_fait(valeur)
+        if decoupe:
+            valeur = decoupe[1]
+        if len(valeur) < 2 or re.match(r"^(non|nan|jamais|pas)\b", valeur.lower()):
             self.memoire.attente_apprentissage = None
             return "D'accord, je note que tu ne voulais pas m'apprendre ça hehe"
         self.memoire.retenir(sujet, valeur, source="utilisateur", confiance=1.0)
@@ -186,128 +471,77 @@ class Cerveau:
         self.memoire.sujet_courant = sujet
         return personnalite.remercie_apprentissage(sujet, valeur)
 
-    def _presentation(self, message) -> str:
-        nom = message.slots.get("nom")
-        return self._retenir_prenom(nom or message.normalise)
+    def _retenir_definition(self, analyse) -> str:
+        sujet, valeur = analyse.donnee
+        if self.memoire.connaitre(sujet):
+            return personnalite.fait_reconnu(sujet, self.memoire.connaitre(sujet))
+        self.memoire.retenir(sujet, valeur, source="utilisateur", confiance=1.0)
+        self._enregistrer_relations(sujet, valeur)
+        self.memoire.sujet_courant = sujet
+        self.memoire.derniere_info = {"definition": sujet}
+        return personnalite.remercie_apprentissage(sujet, valeur)
 
-    def _retenir_prenom(self, texte: str) -> str:
-        nom = texte.strip(" .!?")
-        if len(nom.split()) > 2 or len(nom) < 2:
-            self.memoire.attente_presentation = False
-            return "Bon, peu importe ! On peut bavarder d'autre chose si tu veux"
-        nom = nom.capitalize()
-        self.prenom = nom
-        self.memoire.retenir("prenom de l'utilisateur", nom, confiance=1.0)
-        self.memoire.attente_presentation = False
-        return personnalite.salutation(nom) + " J'ai bien retenu ton prénom !"
+    def _enregistrer_relations(self, sujet: str, valeur: str):
+        """« Paris est la capitale de la France » enrichit l'entité France."""
+        capitale = re.search(
+            r"(?:la |le )?(?:capitale|capital)\s+(?:d[e']|du|des|de la|de l')\s*(.+)",
+            valeur,
+        )
+        if capitale:
+            self.savoir.enrichir(capitale.group(1), "capitale", sujet.capitalize())
 
-    def _oublier(self, message) -> str:
-        sujet = self.message_slots_oublier(message)
-        if sujet and self.memoire.oublier(sujet):
-            if sujet == "prenom de l'utilisateur":
-                self.prenom = None
-            return f"C'est fait, j'ai tout oublié sur « {sujet} »"
-        return "Je n'ai rien trouvé à oublier avec ça. Essaie : /oublier <sujet>"
+    # ---- conversations --------------------------------------------------------
 
-    @staticmethod
-    def message_slots_oublier(message) -> str:
-        intention = intentions.analyser(message)
-        return intention.slots.get("sujet")
-
-    # ---- réponses contextuelles ---------------------------------------------
-
-    def _salutation(self, message) -> str:
+    def _salutation(self, analyse) -> str:
         if self.premier_contact:
             self.premier_contact = False
             self.memoire.attente_presentation = True
-            return (
-                personnalite.salutation(None) + " "
-                "Je suis toute nouvelle ! Comment tu t'appelles ?"
-            )
+            return (personnalite.salutation(None) + " "
+                    "Je suis toute nouvelle ! Comment tu t'appelles ?")
         if self.memoire.attente_presentation:
             return personnalite.salutation(None)
         return personnalite.salutation(self.prenom)
 
-    def _aurevoir(self, message) -> str:
+    def _aurevoir(self, analyse) -> str:
         return personnalite.aurevoir(self.prenom)
 
-    def _comment_va(self, message) -> str:
+    def _comment_va(self, analyse) -> str:
         self.memoire.derniere_question = "comment va l'utilisateur"
         return personnalite.comment_va()
 
-    def _et_toi(self, message) -> str:
+    def _et_toi(self, analyse) -> str:
         if self.memoire.derniere_question == "comment va l'utilisateur":
-            return (
-                "Ah non, c'est moi qui te demande hehe ! Alors, "
-                "de ton côté, ça va ?"
-            )
+            return ("Ah non, c'est moi qui te demande hehe ! Alors, "
+                    "de ton côté, ça va ?")
         return "Moi ? Toujours en forme, mes circuits tournent bien ! Et toi ?"
 
-    # ---- connaissances structurées ------------------------------------------
+    def _changer_sujet(self, analyse) -> str:
+        self.memoire.sujet_courant = None
+        self.memoire.attente_apprentissage = None
+        self.attente_correction = None
+        return personnalite.changement_sujet()
 
-    def _capitale(self, message) -> str:
-        extraction = re.search(
-            r"(?:capitale|capital)\s+(?:d[e']|du|des|de la|de l')\s*(.+)",
-            message.normalise,
-        )
-        if not extraction:
-            return personnalite.ignore()
-        sujet = extraction.group(1).strip(" ?!.")
-        self.memoire.sujet_courant = sujet
-        valeur, nom = self.savoir.attribut(sujet, "capitale")
-        if valeur:
-            return personnalite.fait_capitale(nom, valeur)
-        self.memoire.attente_apprentissage = f"capitale de {sujet}"
-        return personnalite.demande_apprentissage(f"la capitale de {sujet}")
+    def _reprendre(self, analyse) -> str:
+        if self.memoire.sujet_courant:
+            return personnalite.reprise_sujet(self.memoire.sujet_courant)
+        if self.memoire.derniere_question:
+            return "On parlait de ça justement ! Tu me donnais ta réponse ?"
+        return "On commençait à peine, raconte !"
 
-    def _localisation(self, message) -> str:
-        extraction = re.search(
-            r"(?:où se trouve|ou se trouve|où est situé|dans quel pays|"
-            r"dans quelle ville|dans quelle région|où est)\s*(.+)",
-            message.normalise,
-        )
-        if not extraction:
-            return personnalite.ignore()
-        sujet = extraction.group(1).strip(" ?!.")
-        self.memoire.sujet_courant = sujet
-        valeur, nom = self.savoir.attribut(sujet, "pays")
-        if valeur:
-            return personnalite.fait_localisation(nom, valeur)
-        self.memoire.attente_apprentissage = f"où se trouve {sujet}"
-        return personnalite.demande_apprentissage(f"où se trouve {sujet}")
+    def _oublier(self, analyse) -> str:
+        extraction = re.search(r"(?:oublie|efface|supprime)\s+(?:que\s+|tout sur\s+|tout ce que je t'ai dit sur\s+)?(.+)",
+                               analyse.normalise)
+        sujet = extraction.group(1).strip(" ?!.") if extraction else ""
+        if sujet and self.memoire.oublier(sujet):
+            return f"C'est fait, j'ai tout oublié sur « {sujet} »"
+        return "Je n'ai rien trouvé à oublier avec ça. Essaie : /oublier <sujet>"
 
-    def _qui_est(self, message) -> str:
-        sujet = re.sub(r"^qui (est|était|etait|sont)\s*", "", message.normalise).strip(" ?!.")
-        if not sujet:
-            return personnalite.ignore()
-        self.memoire.sujet_courant = sujet
-        definition, type_sujet = self.savoir.definition(sujet)
-        if definition:
-            if type_sujet == "personne":
-                attributs = self.savoir.attributs_connus(sujet)
-                return personnalite.fait_personne(
-                    sujet, definition, attributs.get("connu pour")
-                )
-            return personnalite.fait_definition(sujet, definition, type_sujet)
-        self.memoire.attente_apprentissage = sujet
-        return personnalite.demande_apprentissage(sujet)
+    # ---- temps et calculs ------------------------------------------------------
 
-    def _que_veut_dire(self, message) -> str:
-        extraction = re.search(r"(?:que veut dire|que signifie)\s+(.+)", message.normalise)
-        sujet = extraction.group(1).strip(" ?!.") if extraction else None
-        if not sujet:
-            return personnalite.ignore()
-        self.memoire.sujet_courant = sujet
-        definition, type_sujet = self.savoir.definition(sujet)
-        if definition:
-            return personnalite.fait_definition(sujet, definition, type_sujet)
-        self.memoire.attente_apprentissage = sujet
-        return personnalite.demande_apprentissage(sujet)
-
-    def _heure_date(self, message) -> str:
-        if re.search(r"quelle heure|il est quelle heure", message.normalise):
+    def _heure_date(self, analyse) -> str:
+        if re.search(r"quelle heure|il est quelle heure", analyse.normalise):
             moment = time.localtime()
-            return personnalite.donne_heure(moment.tm_hour.__str__() + f"h{moment.tm_min:02d}")
+            return personnalite.donne_heure(f"{moment.tm_hour}h{moment.tm_min:02d}")
         moment = time.localtime()
         date_txt = (
             f"{JOURS_FR[(moment.tm_wday - 1) % 7]} {moment.tm_mday} "
@@ -315,8 +549,11 @@ class Cerveau:
         )
         return personnalite.donne_date(date_txt)
 
-    def _calculer(self, message) -> str:
-        expression = self._extraire_calcul(message.normalise)
+    def _calculer(self, analyse) -> str:
+        probleme = problemes.resoudre(analyse.normalise)
+        if probleme:
+            return probleme
+        expression = self._extraire_calcul(analyse.normalise)
         if expression is None:
             return personnalite.calcul_invalide()
         try:
@@ -324,14 +561,14 @@ class Cerveau:
         except ZeroDivisionError:
             return "Division par zéro ! Même moi je ne peux pas faire ça hehe"
         except Exception:
-            return personnalite.calcul_invalide(expression)
+            return personnalite.calcul_invalide()
         if isinstance(resultat, float) and resultat.is_integer():
             resultat = int(resultat)
-        return personnalite.calcul(expression.replace("*", " × ").replace("/", " ÷ ").replace(" ", ""), resultat)
+        joli = expression.replace("*", " × ").replace("/", " ÷ ").replace(" ", "")
+        return personnalite.calcul(joli, resultat)
 
     @staticmethod
     def _extraire_calcul(texte: str):
-        """Extrait et nettoie une expression (« 12 plus 5 » → « 12 + 5 »)."""
         texte = texte.replace("×", "*").replace("÷", "/")
         for mot, symbole in MOTS_CALCUL:
             texte = texte.replace(mot, symbole)
@@ -346,20 +583,7 @@ class Cerveau:
             return None
         return candidat
 
-    def _enregistrer_relations(self, sujet: str, valeur: str):
-        """Repère les relations dans un fait appris et enrichit la base.
-
-        « Paris est la capitale de la France » enrichit l'entité France
-        (capitale → Paris), en plus du fait brut gardé en mémoire.
-        """
-        capitale = re.search(
-            r"(?:la |le )?(?:capitale|capital)\s+(?:d[e']|du|des|de la|de l')\s*(.+)",
-            valeur,
-        )
-        if capitale:
-            self.savoir.enrichir(capitale.group(1), "capitale", sujet.capitalize())
-
-    # ---- outils ---------------------------------------------------------------
+    # ---- outils -----------------------------------------------------------------
 
     @staticmethod
     def _decouper_fait(fait: str):
@@ -367,31 +591,20 @@ class Cerveau:
         for separateur in (" est ", " c'est ", " = ", " signifie ", " veut dire "):
             if separateur in fait:
                 sujet, valeur = fait.split(separateur, 1)
-                sujet, valeur = sujet.strip(), valeur.strip(" .!?")
+                sujet, valeur = sujet.strip(" ,.!?"), valeur.strip(" ,.!?")
                 if sujet and valeur:
                     return sujet, valeur
         return None
 
-    def _detecter_definition(self, texte: str):
-        decoupe = self._decouper_fait(texte)
-        if not decoupe:
-            return None
-        sujet, valeur = decoupe
-        if sujet in ("ça", "cela", "ce", "il", "elle", "c"):
-            return None
-        if len(sujet.split()) > 4 or len(valeur.split()) > 12:
-            return None
-        return sujet, valeur
-
     @staticmethod
     def _extraire_sujet(texte: str) -> str:
-        mots_vides = {
-            "qu", "est", "ce", "que", "qui", "quoi", "comment", "pourquoi",
+        mots_vides = set(MOTS_VIDES_SUJET) | {
+            "qu", "est", "ce", "que", "qui", "comment", "pourquoi",
             "ou", "où", "quand", "tu", "je", "il", "elle", "on", "nous",
             "vous", "le", "la", "les", "un", "une", "des", "de", "du",
             "sais", "sait", "connais", "connaît", "penses", "pense",
             "veux", "peux", "peut", "dis", "dit", "moi", "toi", "c'est",
-            "c", "ça", "se", "sa", "son", "et", "à", "a", "au", "aux",
+            "ça", "se", "sa", "son", "et", "à", "a", "au", "aux",
             "en", "sur", "pour", "par", "pas", "ne", "plus", "mais",
         }
         mots = [

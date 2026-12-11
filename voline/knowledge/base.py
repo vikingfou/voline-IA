@@ -80,9 +80,10 @@ class BaseDeConnaissances:
     def definition(self, texte: str):
         """Définition d'un sujet : d'abord appris, puis base intégrée."""
         cle = _cle(texte)
-        valeur = self.memoire.connaitre(cle)
-        if valeur:
-            return valeur, "appris"
+        for cle_essai in (texte.lower().strip(), cle):
+            valeur = self.memoire.connaitre(cle_essai)
+            if valeur:
+                return valeur, "appris"
         entite = self.chercher_entite(texte)
         if entite:
             return entite["definition"], entite["type"]

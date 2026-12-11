@@ -143,6 +143,10 @@ ENTITES = [
      "attributs": {"planetes": "Mercure, Vénus, la Terre, Mars, Jupiter, Saturne, Uranus et Neptune"}},
 
     # ---- Sciences -----------------------------------------------------------
+    {"noms": ["ciel"], "type": "chose",
+     "definition": "tout ce que l'on voit au-dessus de nos têtes",
+     "attributs": {"couleur": "bleu le jour, noir la nuit, orangé au coucher du soleil",
+                   "pourquoi bleu": "parce que l'atmosphère disperse la lumière du Soleil, et le bleu est la couleur la plus dispersée (c'est la diffusion de Rayleigh) !"}},
     {"noms": ["eau"], "type": "substance",
      "definition": "une substance essentielle à la vie, composée d'hydrogène et d'oxygène",
      "attributs": {"formule chimique": "H2O", "etats": "solide (glace), liquide et gazeux (vapeur)",

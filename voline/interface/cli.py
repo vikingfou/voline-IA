@@ -38,14 +38,23 @@ ou répondez simplement quand je ne sais pas : je mémoriserai ta réponse."""
 
 
 def afficher_memoire(cerveau: Cerveau):
+    profil = cerveau.memoire.profil_lister()
+    if profil:
+        print(f"  Ton profil ({len(profil)} info(s)) :")
+        for attribut, valeur, statut in profil:
+            print(f"  • {attribut} → {valeur}  ({statut})")
+    corrections = cerveau.memoire.compter_corrections()
+    if corrections:
+        print(f"  Corrections apprises : {corrections}")
     connaissances = cerveau.memoire.lister_connaissances()
-    if not connaissances:
+    if not connaissances and not profil:
         print("  (ma mémoire durable est encore vide, apprends-moi des choses !)")
         return
-    print(f"  {len(connaissances)} connaissance(s) en mémoire durable :")
-    for sujet, valeur, confiance in connaissances[:20]:
-        fiabilite = f"{confiance:.0%}"
-        print(f"  • {sujet} → {valeur}  (confiance {fiabilite})")
+    if connaissances:
+        print(f"  {len(connaissances)} connaissance(s) en mémoire durable :")
+        for sujet, valeur, confiance in connaissances[:20]:
+            fiabilite = f"{confiance:.0%}"
+            print(f"  • {sujet} → {valeur}  (confiance {fiabilite})")
 
 
 def boucle():

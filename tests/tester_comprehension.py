@@ -107,6 +107,31 @@ class TestConnaissances(unittest.TestCase):
         self.assertIn("Lyon", reponse)
 
 
+class TestPresentationEtApprentissage(unittest.TestCase):
+    """Scénarios réels : prénom direct, « je m'appelle », apprentissage sans doublon."""
+
+    def setUp(self):
+        self.cerveau = CerveauDeTest()
+
+    def test_prenom_donner_directement(self):
+        self.cerveau.repondre("salut")
+        reponse = self.cerveau.repondre("antonin")
+        self.assertIn("Antonin", reponse)
+        self.assertIn("Antonin", self.cerveau.repondre("salut"))
+
+    def test_presentation_je_m_appelle(self):
+        self.cerveau.repondre("salut")
+        reponse = self.cerveau.repondre("je m'appelle vifou")
+        self.assertIn("Vifou", reponse)
+
+    def test_apprentissage_implicite_sans_doublon(self):
+        self.cerveau.repondre("tu veux parler de quoi ?")
+        self.cerveau.repondre("parler c'est avoir une conversation avec quelqu'un")
+        reponse = self.cerveau.repondre("tu veux parler de quoi ?")
+        self.assertIn("avoir une conversation", reponse)
+        self.assertNotIn("parler c'est parler", reponse)
+
+
 class TestCalcul(unittest.TestCase):
     def setUp(self):
         self.cerveau = CerveauDeTest()
