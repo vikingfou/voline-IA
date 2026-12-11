@@ -16,7 +16,8 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from voline.apprentissage.collecte_web import (
-    PAUSE_SECONDES, extraire_pages, collecter, nettoyer, slug)
+    PAUSE_SECONDES, extraire_pages, extraire_titres, collecter,
+    collecter_aleatoire, nettoyer, slug)
 from voline.apprentissage.etudes import INTERVALLE_MINI, EtudiantAuto, etudier
 from voline.moteur.proprietaire import est_modele_voline
 
@@ -69,6 +70,45 @@ class TestCollecteWeb(unittest.TestCase):
             nouveaux = collecter(["Inflation"], dossier_corpus=dossier,
                                  verbeux=False)
             self.assertEqual(nouveaux, [])
+
+    def test_collecter_transmet_le_site(self):
+        dossier = tempfile.mkdtemp()
+        with patch("voline.apprentissage.collecte_web._demander_patient",
+                   return_value=reponse_wiki("Poeme", "Un vers.")) as demande, \
+             patch("voline.apprentissage.collecte_web.PAUSE_SECONDES", 0):
+            collecter(["Poème"], dossier_corpus=dossier, verbeux=False,
+                      site="wikisource")
+            self.assertEqual(demande.call_args.args[-1], "wikisource")
+
+
+class TestExploration(unittest.TestCase):
+    def test_extraire_titres(self):
+        reponse = {"query": {"random": [
+            {"title": "Canal de Suez"}, {"title": "Tarte Tatin"},
+            {"sans_titre": True},
+        ]}}
+        self.assertEqual(extraire_titres(reponse),
+                         ["Canal de Suez", "Tarte Tatin"])
+        self.assertEqual(extraire_titres({}), [])
+
+    def test_collecter_aleatoire_ecrit_les_pages(self):
+        dossier = tempfile.mkdtemp()
+        reponses = [reponse_wiki("Canal de Suez", "Un canal.")]
+        with patch("voline.apprentissage.collecte_web.titres_aleatoires",
+                   return_value=["Canal de Suez", "Autre"]), \
+             patch("voline.apprentissage.collecte_web._demander_patient",
+                   side_effect=reponses), \
+             patch("voline.apprentissage.collecte_web.PAUSE_SECONDES", 0):
+            nouveaux = collecter_aleatoire(1, dossier_corpus=dossier,
+                                           verbeux=False)
+            self.assertEqual(len(nouveaux), 1)
+            self.assertIn("canal_de_suez", nouveaux[0])
+
+    def test_collecter_aleatoire_survient_hors_ligne(self):
+        import urllib.error
+        with patch("voline.apprentissage.collecte_web.titres_aleatoires",
+                   side_effect=urllib.error.URLError("hors ligne")):
+            self.assertEqual(collecter_aleatoire(3, verbeux=False), [])
 
 
 MINI = {"taille_vocab": 300, "d": 16, "tetes": 2, "blocs": 1, "contexte": 16,

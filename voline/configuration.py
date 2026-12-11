@@ -31,6 +31,8 @@ DEFAUTS = {
     "epoques_etudes": 1,
     "pages_etude": 10,
     "config_generatif": "demo",
+    "exploration_pages": 5,
+    "sites_exploration": ["wikipedia", "wikisource"],
     "threads": 0,
 }
 

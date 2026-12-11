@@ -115,10 +115,12 @@ python etudier.py              # lecture + entraînement + nouveau GGUF
 À chaque démarrage (clé `apprentissage_auto`, activée par défaut),
 VOLINE étudie en tâche de fond, sans jamais gêner la conversation :
 
-1. **elle lit** de nouvelles pages libres sur Wikipédia (sujets bourse et
-   finance par défaut, réglables dans `sujets_etude`) — une page à la
-   fois, tempo respectueuse, source créditée en tête de chaque fichier
-   (`corpus/internet/`, jamais retéléchargée) ;
+1. **elle lit** de nouvelles pages libres sur Wikipédia (sujets généraux
+   par défaut — langue française, culture, histoire, sciences... —
+   réglables dans `sujets_etude`) **plus des pages prises au hasard**
+   (`exploration_pages` par site, sur `sites_exploration` : Wikipédia et
+   Wikisource) — une page à la fois, tempo respectueuse, source créditée
+   en tête de chaque fichier (`corpus/internet/`, jamais retéléchargée) ;
 2. **elle s'entraîne** sur tout son corpus (dialogues, connaissances,
    pages lues), en reprenant son cerveau là où il en était ;
 3. **elle publie** un nouveau GGUF — l'ancien cerveau est mis à l'abri
@@ -132,12 +134,21 @@ profiter. Réglages : `apprentissage_web` (couper le web),
 options, dont `--sans-web` et `--grand`).
 
 À savoir : plus elle lit et s'entraîne, mieux elle parle — c'est
-progressif. Les pages collectées restent sur ton PC.
+progressif. L'exploration au hasard lui fait découvrir du vocabulaire et
+des tournures que ta liste de sujets n'aurait pas prévus. Les pages
+collectées restent sur ton PC.
+
+Le point sur la bourse : mise en pause pour l'instant. Les sujets
+financiers sont toujours prêts dans `voline/apprentissage/collecte_web.py`
+(constante `SUJETS_BOURSE`) — il suffira de les remettre dans
+`sujets_etude` quand tu voudras la spécialiser.
 
 Le corpus de départ est dans `corpus/` :
 
-- `dialogues.txt` — des conversations de VOLINE (sa personnalité) ;
-- `connaissances.txt` — ses connaissances boursières, écrites en français simple ;
+- `dialogues.txt` — des conversations de VOLINE (sa personnalité, la
+  conversation de tous les jours) ;
+- `connaissances.txt` — ses connaissances boursières, écrites en français
+  simple (en pause : la priorité est la conversation générale) ;
 - `francais.txt` — du français général (domaine public). **Ajoute tes propres
   fichiers .txt ici** (articles, transcriptions, dialogues) : plus le corpus
   est gros et varié, plus elle parle bien. Relance ensuite l'entraînement
@@ -203,7 +214,9 @@ python entrainer.py --epoques 60
 | `epoques_etudes` | passages d'entraînement par session (1) |
 | `pages_etude` | nouvelles pages web max par session (10) |
 | `config_generatif` | taille du cerveau génératif : `demo` ou `grand` |
-| `sujets_etude` | pages Wikipédia à apprendre (liste, bourse/finance) |
+| `sujets_etude` | pages Wikipédia à apprendre (liste, sujets généraux) |
+| `exploration_pages` | pages prises au hasard par site à chaque session (5) |
+| `sites_exploration` | sites d'exploration aléatoire (wikipedia, wikisource) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
@@ -265,7 +278,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     124 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto)
+tests/                     132 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)

@@ -17,7 +17,7 @@ nouveau cerveau s'applique au prochain démarrage.
 import threading
 import time
 
-from voline.apprentissage.collecte_web import SUJETS_DEFAUT, collecter
+from voline.apprentissage.collecte_web import SUJETS_DEFAUT, collecter, collecter_aleatoire
 
 DELAI_PREMIERES_ETUDES = 30.0
 INTERVALLE_MINI = 300
@@ -42,6 +42,11 @@ def etudier(config: dict, verbeux: bool = True, dossier_corpus: str = "corpus",
                 dossier_corpus=dossier_corpus,
                 max_pages=int(config.get("pages_etude", 10)),
                 verbeux=verbeux)
+            exploration = int(config.get("exploration_pages", 5))
+            for site in config.get("sites_exploration") or ["wikipedia", "wikisource"]:
+                rapport["pages"].extend(collecter_aleatoire(
+                    exploration, site=site, dossier_corpus=dossier_corpus,
+                    verbeux=verbeux))
         except Exception as erreur:
             rapport["erreurs"].append(f"collecte web : {erreur}")
 
