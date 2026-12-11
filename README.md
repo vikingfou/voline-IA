@@ -11,6 +11,10 @@ serveur, sans API externe, sans abonnement.
 pip install -r requirements.txt
 ```
 
+(`torch` s'installe seul sur la plupart des machines ; sur un petit PC
+sans carte graphique, préférer la version CPU :
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`.)
+
 ## Le modèle neuronal (GGUF)
 
 1. Télécharge un modèle au format GGUF, par exemple (par ordre de
@@ -28,6 +32,44 @@ python main.py
 
 Si aucun GGUF n'est trouvé, ou s'il est illisible, VOLINE affiche une
 erreur claire avec la marche à suivre.
+
+## Le GGUF de VOLINE : son propre cerveau génératif
+
+VOLINE peut aussi **fabriquer son propre fichier GGUF** : un modèle
+génératif from scratch (transformeur écrit à la main, initialisé
+aléatoirement), entraîné sur son corpus, puis exporté au format GGUF
+pour tourner dans llama.cpp. Aucun poids pré-entraîné n'est chargé à
+aucune étape — llama.cpp ne sert qu'à convertir le format et à faire
+tourner le modèle.
+
+```bash
+python entrainer_generateur.py                 # config démo (CPU, quelques minutes)
+python entrainer_generateur.py --reprendre     # continue l'entraînement sur corpus enrichi
+python entrainer_generateur.py --grand         # config sérieuse (GPU conseillé)
+
+# conversion en GGUF (une fois) :
+git clone https://github.com/ggerganov/llama.cpp
+pip install gguf transformers
+export CHEMIN_LLAMA_CPP=/chemin/vers/llama.cpp
+python exporter_gguf.py                        # → data/modeles/voline.gguf
+```
+
+Le corpus de départ est dans `corpus/` :
+
+- `dialogues.txt` — des conversations de VOLINE (sa personnalité) ;
+- `connaissances.txt` — ses connaissances boursières, écrites en français simple ;
+- `francais.txt` — du français général (domaine public). **Ajoute tes propres
+  fichiers .txt ici** (articles, transcriptions, dialogues) : plus le corpus
+  est gros et varié, plus elle parle bien. Relance ensuite l'entraînement
+  avec `--reprendre`.
+
+À savoir honnêtement : le modèle démo (entraîné sur ce petit corpus)
+balbutie des phrases approximatives — c'est un point de départ, pas un
+cerveau fini. Un vrai cerveau de conversation demande des centaines de
+Mo à plusieurs Go de texte et beaucoup d'heures de GPU ; la chaîne est
+toute prête, c'est le carburant qui manque. En attendant, le GGUF
+downloadé (section suivante) lui donne une voix de qualité, et le
+classifieur neuronal (section apprentissage) est déjà le sien.
 
 ## Apprentissage hors utilisation
 
@@ -97,6 +139,12 @@ voline/
 │   ├── semences.py        exemples fondateurs (inclus à chaque entraînement)
 │   ├── collecte.py        semences + conversations auto-étiquetées (prudent)
 │   └── entrainer.py       entraînement hors utilisation, validation, sauvegarde
+├── generatif/
+│   ├── tokeniseur.py      BPE entraîné sur corpus/ (rien de pré-entraîné)
+│   ├── modele.py          transformeur from scratch (attention causale, GELU)
+│   ├── donnees.py         corpus → blocs de tokens
+│   ├── entrainer.py       boucle d'entraînement, points de contrôle, reprise
+│   └── exporter.py        export format GPT2 + conversion GGUF (llama.cpp)
 ├── core/
 │   ├── cerveau.py         cœur neuronal : mémoire + prompt + génération
 │   ├── cerveau_regles.py  cœur à règles historique (repli sans modèle, tests)
@@ -118,9 +166,11 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     80 tests (moteur, mémoire, conversations, compréhension, neurone)
-data/modeles/              ← place ton fichier GGUF ici (non versionné)
-data/neurone/              ← poids du classifieur entraîné (non versionné)
+tests/                     90 tests (moteur, mémoire, conversations, compréhension, neurone, génératif)
+corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
+data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
+data/generatif/            points de contrôle du modèle génératif (non versionné)
+data/neurone/              poids du classifieur entraîné (non versionné)
 ```
 
 ## Comment ça fonctionne
@@ -153,7 +203,9 @@ python -m unittest discover -s tests -v
 - `tester_comprehension.py` : normalisation, intentions, connaissances ;
 - `tester_neurone.py` : vectorisation, apprentissage réel du réseau,
   persistance des poids, généralisation sur phrases jamais vues,
-  intégration au cerveau.
+  intégration au cerveau ;
+- `tester_generatif.py` : tokeniseur BPE, transformeur (perte qui
+  baisse, génération), export format GPT2.
 
 ## Feuille de route
 
@@ -163,9 +215,10 @@ python -m unittest discover -s tests -v
 4. ✅ Moteur neuronal GGUF intégré (llama.cpp, 100 % local)
 5. ✅ Conversation naturelle générée par le modèle
 6. ✅ Apprentissage hors utilisation (réseau from scratch + collecte)
-7. ⬜ Réglage de la personnalité sur de longues conversations
-8. ⬜ Entraînement de génération complète + export GGUF du modèle VOLINE
-9. ⬜ Interface graphique
+7. ✅ Chaîne générative complète : tokeniseur + transformeur + entraînement + export GGUF maison
+8. ⬜ Grossir le corpus et la taille du modèle (qualité de conversation)
+9. ⬜ Réglage de la personnalité sur de longues conversations
+10. ⬜ Interface graphique
 
 ## Règles du projet
 
@@ -174,6 +227,9 @@ python -m unittest discover -s tests -v
 - Le réseau entraîné par `entrainer.py` est construit de toutes pièces :
   initialisation aléatoire, rétropropagation et Adam écrits à la main
   (numpy fait les calculs, il ne pense pas).
+- Idem pour le modèle génératif : transformeur écrit à la main,
+  initialisation aléatoire, entraîné sur le corpus du projet. llama.cpp
+  ne sert qu'à convertir le format et à exécuter le modèle.
 - Le fichier GGUF est remplaçable en une ligne de config.
 - Les fonctionnalités validées ne sont jamais cassées par les suivantes.
 - Priorité à la conversation naturelle avant toute spécialisation.

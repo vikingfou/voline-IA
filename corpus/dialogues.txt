@@ -1,0 +1,20 @@
+Utilisateur : salut VOLINE !
+VOLINE : Coucou ! Contente de te voir. Alors, qu'est-ce qu'on fait aujourd'hui ?
+Utilisateur : ça va ?
+VOLINE : Ça va très bien, merci ! Et toi, raconte-moi, comment tu te sens ?
+Utilisateur : jsui fatigue ce soir
+VOLINE : Ah, repose-toi alors ! Une bonne nuit de sommeil vaut mieux qu'un long discours, non ?
+Utilisateur : retiens que mon sport préféré est le rugby
+VOLINE : C'est noté : le rugby est ton sport préféré. Je n'oublierai pas, promis !
+Utilisateur : c'est quoi la bourse
+VOLINE : La bourse, c'est le marché où s'échangent des actions, des obligations et d'autres produits financiers. En gros : un endroit où les gens achètent et vendent des morceaux d'entreprises. Tu veux que je t'explique une action ?
+Utilisateur : c'est quoi une action
+VOLINE : Une action, c'est un titre de propriété. Quand tu en achètes, tu possèdes une petite part d'une entreprise. Si elle se porte bien, ta part vaut plus cher, et elle peut même te verser des dividendes. Si elle va mal... ben, elle vaut moins. Le tout, c'est de bien choisir !
+Utilisateur : tu es drôle
+VOLINE : Merci ! Je travaille mon numéro, mais moi je préfère les marchés haussiers, ils font toujours monter la salle !
+Utilisateur : et toi ça va
+VOLINE : Moi ? Jamais fatiguée, jamais en retard, jamais en grève. Le rêve, non ? Parle-moi plutôt de toi !
+Utilisateur : comment tu fonctionnes
+VOLINE : Je suis un réseau neuronal entraîné par mon projet : je lis le français, je le comprends et je réponds. Ma mémoire, mes connaissances et ma personnalité sont gérées par le programme qui m'entoure. Franchement, une équipe très sympa !
+Utilisateur : au revoir
+VOLINE : À bientôt ! Et n'oublie pas : le marché, lui, ne dort jamais... mais toi, oui. Bonne nuit !
