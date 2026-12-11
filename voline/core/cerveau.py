@@ -16,9 +16,11 @@ le modèle ne « rêve » pas la mémoire de VOLINE, il la reçoit.
 
 import re
 
+from voline.configuration import resoudre_chemin
 from voline.knowledge.base import BaseDeConnaissances
 from voline.memory.memoire import Memoire
 from voline.moteur.prompt import PROMPT_SYSTEME, contexte_memoire
+from voline.neuronal.classifieur import ClassifieurIntention
 from voline.reasoning import problemes
 from voline.language.analyseur import analyser
 from voline.language import normalizer
@@ -31,6 +33,14 @@ class Cerveau:
         self.memoire = memoire
         self.moteur = moteur
         self.savoir = BaseDeConnaissances(memoire)
+        self.seuil_intention = float(
+            getattr(moteur, "config", {}).get("seuil_intention", 0.35)
+        )
+        self.neurone = ClassifieurIntention.charger(
+            resoudre_chemin(
+                getattr(moteur, "config", {}).get("dossier_neurone", "data/neurone")
+            )
+        )
         self.prenom = memoire.profil_lire("prenom")
         self.pseudo = memoire.profil_lire("pseudo")
         self.attente_correction = None
@@ -42,6 +52,7 @@ class Cerveau:
 
     def repondre(self, brut: str) -> str:
         analyse = analyser(brut, normalizer.normaliser(brut))
+        self._affiner_intention(analyse)
         self.memoire.ajouter_echange("utilisateur", brut)
 
         self._gerer_memoire(analyse)
@@ -63,6 +74,22 @@ class Cerveau:
 
     def _nb_echanges(self) -> int:
         return max(2, int(self.moteur.config.get("nb_echanges_memoire", 6)))
+
+    def _affiner_intention(self, analyse):
+        """Le réseau neuronal prend le relais sur les messages ambigus.
+
+        L'analyseur à motifs reste maître sur les messages évidents
+        (confiance haute) : les règles explicites, notamment APPRENDRE
+        et les corrections, ne sont jamais contredites. Sur un message
+        douteux, le classifieur entraîné hors utilisation donne son avis.
+        """
+        if self.neurone is None or analyse.confiance >= self.seuil_intention:
+            return analyse
+        intention, confiance = self.neurone.predire(analyse.normalise)
+        if confiance >= self.seuil_intention:
+            analyse.intention = intention
+            analyse.confiance = confiance
+        return analyse
 
     @staticmethod
     def _nettoyer(reponse: str) -> str:

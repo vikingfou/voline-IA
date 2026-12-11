@@ -136,6 +136,22 @@ class Memoire:
         )
         return [ligne[0] for ligne in cur.fetchall()]
 
+    def echanges_tous(self, role: str = None, limite: int = 500):
+        """Les messages les plus récents, du plus ancien au plus récent.
+
+        Sert à la collecte d'entraînement hors utilisation : relire les
+        conversations pour les transformer en exemples d'apprentissage.
+        """
+        requete = "SELECT message FROM conversations"
+        parametres = []
+        if role:
+            requete += " WHERE role = ?"
+            parametres.append(role)
+        requete += " ORDER BY id DESC LIMIT ?"
+        parametres.append(int(limite))
+        lignes = self._connexion.execute(requete, parametres).fetchall()
+        return [message for (message,) in reversed(lignes)]
+
     # ---- Mémoire du profil ---------------------------------------------------
 
     def profil_retenir(self, attribut: str, valeur: str,

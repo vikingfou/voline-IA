@@ -19,6 +19,8 @@ DEFAUTS = {
     "temperature": 0.8,
     "max_reponse": 320,
     "nb_echanges_memoire": 6,
+    "seuil_intention": 0.35,
+    "dossier_neurone": "data/neurone",
     "threads": 0,
 }
 

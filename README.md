@@ -29,6 +29,32 @@ python main.py
 Si aucun GGUF n'est trouvé, ou s'il est illisible, VOLINE affiche une
 erreur claire avec la marche à suivre.
 
+## Apprentissage hors utilisation
+
+Pendant les conversations, tout est consigné dans la mémoire durable.
+Hors conversation, tu peux faire « étudier » VOLINE : son propre réseau
+de neurones (écrit from scratch, initialisé aléatoirement, entraîné par
+le projet) est réellement réentraîné sur les semences et sur tes
+conversations. Aucun modèle pré-entraîné n'est chargé à cette occasion :
+les poids appris sont les siens.
+
+```bash
+python entrainer.py
+python entrainer.py --epoques 60
+```
+
+- Les **semences** (formulations fondatrices du français familier et
+  fautif) sont incluses à chaque entraînement : VOLINE n'oublie pas ce
+  qu'elle sait déjà (garde-fou contre l'oubli catastrophique).
+- Les **conversations réelles** sont auto-étiquetées avec prudence et
+  plafonnées : les nouveautés enrichissent, sans écraser les bases.
+- Le nouveau cerveau n'est sauvegardé (`data/neurone/`) que s'il est au
+  moins aussi bon que l'ancien sur des messages de validation.
+- Au démarrage suivant, le classifieur neuronal prend le relais de
+  l'analyseur à motifs sur les messages ambigus (`seuil_intention` dans
+  `config.json`, 0.35 par défaut). Tant qu'aucun entraînement n'a eu
+  lieu, VOLINE fonctionne exactement comme avant.
+
 ## Configuration
 
 `config.json`, à la racine, est éditable à la main :
@@ -41,6 +67,8 @@ erreur claire avec la marche à suivre.
 | `temperature` | créativité des réponses (0.8) |
 | `max_reponse` | longueur maximale d'une réponse en tokens (320) |
 | `nb_echanges_memoire` | nombre d'échanges récents envoyés au modèle (6) |
+| `seuil_intention` | seuil de confiance sous lequel le classifieur neuronal prend le relais (0.35) |
+| `dossier_neurone` | dossier du cerveau entraîné (`data/neurone`) |
 | `threads` | cœurs CPU utilisés (0 = automatique) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
@@ -60,6 +88,15 @@ la clé `modele`.
 ```
 voline/
 ├── configuration.py       lecture de config.json, valeurs par défaut
+├── neuronal/
+│   ├── texte.py           vectorisation du français (n-grammes hachés, from scratch)
+│   ├── reseau.py          réseau multicouche numpy : init aléatoire, rétropropagation,
+│   │                      Adam — aucun poids pré-entraîné n'est jamais chargé
+│   └── classifieur.py     classifieur d'intentions appris, sauvegardé dans data/neurone/
+├── entrainement/
+│   ├── semences.py        exemples fondateurs (inclus à chaque entraînement)
+│   ├── collecte.py        semences + conversations auto-étiquetées (prudent)
+│   └── entrainer.py       entraînement hors utilisation, validation, sauvegarde
 ├── core/
 │   ├── cerveau.py         cœur neuronal : mémoire + prompt + génération
 │   ├── cerveau_regles.py  cœur à règles historique (repli sans modèle, tests)
@@ -81,8 +118,9 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     65 tests (moteur, mémoire, conversations, compréhension)
+tests/                     80 tests (moteur, mémoire, conversations, compréhension, neurone)
 data/modeles/              ← place ton fichier GGUF ici (non versionné)
+data/neurone/              ← poids du classifieur entraîné (non versionné)
 ```
 
 ## Comment ça fonctionne
@@ -112,7 +150,10 @@ python -m unittest discover -s tests -v
 - `tester_conversations.py` : les 10 scénarios conversationnels
   obligatoires + cohérence (sur le cerveau à règles, qui reste le
   socle testable sans modèle) ;
-- `tester_comprehension.py` : normalisation, intentions, connaissances.
+- `tester_comprehension.py` : normalisation, intentions, connaissances ;
+- `tester_neurone.py` : vectorisation, apprentissage réel du réseau,
+  persistance des poids, généralisation sur phrases jamais vues,
+  intégration au cerveau.
 
 ## Feuille de route
 
@@ -121,14 +162,18 @@ python -m unittest discover -s tests -v
 3. ✅ Mémoire persistante (profil, corrections, connaissances)
 4. ✅ Moteur neuronal GGUF intégré (llama.cpp, 100 % local)
 5. ✅ Conversation naturelle générée par le modèle
-6. ⬜ Réglage de la personnalité sur de longues conversations
-7. ⬜ Apprentissage progressif enrichi
-8. ⬜ Interface graphique
+6. ✅ Apprentissage hors utilisation (réseau from scratch + collecte)
+7. ⬜ Réglage de la personnalité sur de longues conversations
+8. ⬜ Entraînement de génération complète + export GGUF du modèle VOLINE
+9. ⬜ Interface graphique
 
 ## Règles du projet
 
 - Fonctionnement 100 % local, aucun service ni API d'IA externe.
 - Pas d'Ollama : le GGUF est chargé directement par le projet.
+- Le réseau entraîné par `entrainer.py` est construit de toutes pièces :
+  initialisation aléatoire, rétropropagation et Adam écrits à la main
+  (numpy fait les calculs, il ne pense pas).
 - Le fichier GGUF est remplaçable en une ligne de config.
 - Les fonctionnalités validées ne sont jamais cassées par les suivantes.
 - Priorité à la conversation naturelle avant toute spécialisation.
