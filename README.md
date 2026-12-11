@@ -39,18 +39,17 @@ VOLINE peut aussi **fabriquer son propre fichier GGUF** : un modèle
 génératif from scratch (transformeur écrit à la main, initialisé
 aléatoirement), entraîné sur son corpus, puis exporté au format GGUF
 pour tourner dans llama.cpp. Aucun poids pré-entraîné n'est chargé à
-aucune étape — llama.cpp ne sert qu'à convertir le format et à faire
-tourner le modèle.
+aucune étape — et le GGUF est écrit **directement par le projet** :
+aucun dépôt à cloner, aucun convertisseur externe. Chaîne validée de
+bout en bout : modèle entraîné → GGUF → chargé par llama.cpp →
+génération fonctionnelle.
 
 ```bash
 python entrainer_generateur.py                 # config démo (CPU, quelques minutes)
 python entrainer_generateur.py --reprendre     # continue l'entraînement sur corpus enrichi
 python entrainer_generateur.py --grand         # config sérieuse (GPU conseillé)
 
-# conversion en GGUF (une fois) :
-git clone https://github.com/ggerganov/llama.cpp
-pip install gguf transformers
-export CHEMIN_LLAMA_CPP=/chemin/vers/llama.cpp
+pip install gguf                               # bibliothèque qui écrit le format GGUF
 python exporter_gguf.py                        # → data/modeles/voline.gguf
 ```
 
@@ -144,7 +143,7 @@ voline/
 │   ├── modele.py          transformeur from scratch (attention causale, GELU)
 │   ├── donnees.py         corpus → blocs de tokens
 │   ├── entrainer.py       boucle d'entraînement, points de contrôle, reprise
-│   └── exporter.py        export format GPT2 + conversion GGUF (llama.cpp)
+│   └── exporter.py        export GGUF direct (bibliothèque gguf) + copie GPT2 de contrôle
 ├── core/
 │   ├── cerveau.py         cœur neuronal : mémoire + prompt + génération
 │   ├── cerveau_regles.py  cœur à règles historique (repli sans modèle, tests)

@@ -125,7 +125,8 @@ class TestTransformeur(unittest.TestCase):
 class TestDonneesEtExport(unittest.TestCase):
     def test_blocs(self):
         corpus = ecrire_corpus(["mot " * 500])
-        tokeniseur = entrainer(corpus, taille_vocab=400)
+        tokeniseur = entrainer(corpus, taille_vocab=400,
+                               dossier_sortie=os.path.join(corpus, "tokeniseur"))
         jeu = JeuDeBlocs(tokeniseur,
                          [os.path.join(corpus, "corpus_0.txt")], contexte=16)
         self.assertGreater(len(jeu), 1)

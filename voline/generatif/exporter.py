@@ -1,25 +1,23 @@
 """Export du cerveau génératif de VOLINE au format GGUF.
 
-Deux étapes :
-1. écrire le modèle au format GPT2 lisible par llama.cpp
-   (config.json + vocab.json + merges.txt + pytorch_model.bin) dans
-   data/generatif/export_gguf/ ;
-2. convertir en GGUF avec le script officiel de llama.cpp
-   (convert_hf_to_gguf.py) — c'est un simple traducteur de format :
-   les poids restent ceux, entraînés par nous, de VOLINE.
+Le GGUF est écrit **directement par le projet** (via la bibliothèque
+gguf, pip install gguf) : aucun dépôt à cloner, aucun convertisseur
+externe. Les poids écrits sont exactement ceux, entraînés par nous,
+de VOLINE — seul le conteneur change de format.
 
-Le script de conversion est cherché dans $CHEMIN_LLAMA_CPP, puis à
-côté du projet, puis dans /opt/llama.cpp. S'il est absent, VOLINE
-écrit quand même l'export GPT2 et affiche la marche à suivre.
+Le format est celui d'un GPT2 : mêmes noms de tenseurs, mêmes
+métadonnées, pré-tokeniseur « gpt2 » (notre BPE ByteLevel suit la
+même segmentation). llama.cpp ne sert qu'à l'exécution du modèle,
+lors de la conversation (python main.py).
 """
 
 import argparse
 import json
 import os
 import shutil
-import subprocess
 import sys
 
+import numpy as np
 import torch
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,27 +28,15 @@ from voline.generatif.modele import Transformeur
 EXPORT_DEFAUT = os.path.join("data", "generatif", "export_gguf")
 CHECKPOINT_DEFAUT = os.path.join("data", "generatif", "modele.pt")
 TOKENISEUR_DEFAUT = os.path.join("data", "generatif", "tokeniseur")
-CANDIDATS_LLAMA_CPP = [
-    os.environ.get("CHEMIN_LLAMA_CPP", ""),
-    os.path.join(RACINE, "llama.cpp"),
-    "/opt/llama.cpp",
-    os.path.expanduser("~/llama.cpp"),
-]
-
-
-def trouver_script_conversion() -> str:
-    for dossier in CANDIDATS_LLAMA_CPP:
-        if not dossier:
-            continue
-        candidat = os.path.join(dossier, "convert_hf_to_gguf.py")
-        if os.path.exists(candidat):
-            return candidat
-    return ""
 
 
 def exporter_gpt2(chemin_modele: str, dossier_tokeniseur: str,
                   dossier_export: str) -> str:
-    """Écrit l'export GPT2 (config, vocabulaire, poids)."""
+    """Écrit aussi une copie au format GPT2 (utile pour inspection).
+
+    Ce dossier n'est plus nécessaire à la conversion : le GGUF est
+    écrit directement. Il sert de débogage et de compatibilité.
+    """
     modele = Transformeur.charger(chemin_modele)
     os.makedirs(dossier_export, exist_ok=True)
 
@@ -67,46 +53,107 @@ def exporter_gpt2(chemin_modele: str, dossier_tokeniseur: str,
     return dossier_export
 
 
-def convertir_en_gguf(dossier_export: str, fichier_gguf: str) -> str:
-    script = trouver_script_conversion()
-    if not script:
-        raise FileNotFoundError(
-            "Script de conversion llama.cpp introuvable.\n"
-            "Installe le dépôt (outil de conversion, pas un cerveau) :\n"
-            "    git clone https://github.com/ggerganov/llama.cpp\n"
-            "    pip install gguf transformers\n"
-            "Puis indique son dossier :\n"
-            "    export CHEMIN_LLAMA_CPP=/chemin/vers/llama.cpp\n"
-            "Et relance : python exporter_gguf.py"
-        )
-    import importlib.util
+def _vocabulaire(dossier_tokeniseur: str, taille_cible: int):
+    """vocab.json + merges.txt → (tokens triés par id, types, merges)."""
+    with open(os.path.join(dossier_tokeniseur, "vocab.json"), encoding="utf-8") as f:
+        vocab = json.load(f)
+    tokens = [tok for tok, _ in sorted(vocab.items(), key=lambda kv: kv[1])]
+    types = [3 if tok == "<|fin|>" else 1 for tok in tokens]  # CONTROL / NORMAL
 
-    dossier_script = os.path.dirname(script)
-    sys.path.insert(0, dossier_script)
-    spec = importlib.util.spec_from_file_location("convert_hf_to_gguf", script)
-    convertisseur = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(convertisseur)
+    # Le modèle possède taille_cible lignes d'embedding (vocabulaire +
+    # marge) : si le tokeniseur est plus petit (réentraîné sur un corpus
+    # différent), on garnit avec des jetons inutilisés, jamais lus —
+    # les dimensions du GGUF restent cohérentes avec le modèle.
+    while len(tokens) < taille_cible:
+        i = len(tokens)
+        tokens.append(f"<|inutilisé_{i}|>")
+        types.append(5)  # UNUSED
+    merges = []
+    chemin_merges = os.path.join(dossier_tokeniseur, "merges.txt")
+    if os.path.exists(chemin_merges):
+        with open(chemin_merges, encoding="utf-8") as f:
+            merges = [ligne.rstrip("\n") for ligne in f if ligne and not ligne.startswith("#")]
+    return tokens, types, merges
 
-    # Notre tokeniseur ByteLevel découpe le texte exactement comme celui
-    # de GPT2 (même regex) : on déclare "gpt2" comme pré-tokeniseur. Sans
-    # ce patch, le convertisseur essaie de reconnaître le vocabulaire
-    # maison par empreinte et échoue — il n'a pas de réponse pour un
-    # vocabulaire qui n'existe que chez nous.
-    import importlib
 
-    base_conversion = importlib.import_module("conversion.base")
-    base_conversion.TextModel.get_vocab_base_pre = lambda self, tokenizer: "gpt2"
+def _ecrire_gguf(modele: Transformeur, dossier_tokeniseur: str,
+                 fichier_gguf: str) -> str:
+    """Écrit le GGUF de VOLINE directement (bibliothèque gguf).
 
-    sys.argv = ["convert_hf_to_gguf.py", dossier_export,
-                "--outfile", fichier_gguf, "--outtype", "f16"]
-    try:
-        convertisseur.main()
-    except SystemExit as erreur:
-        if erreur.code not in (0, None):
-            raise RuntimeError(
-                f"La conversion en GGUF a échoué (code {erreur.code})"
-            ) from erreur
+    Convention d'orientation : identique à celle du convertisseur
+    officiel — les matrices sont écrites en layout Linear (sortie,
+    entrée), la bibliothèque gguf inversant ensuite les dimensions ;
+    les embeddings et les normes restent tels quels.
+    """
+    from gguf import GGUFWriter, TokenType
+
+    os.makedirs(os.path.dirname(fichier_gguf) or ".", exist_ok=True)
+    ecrivain = GGUFWriter(fichier_gguf, arch="gpt2")
+    ecrivain.add_name("VOLINE")
+    ecrivain.add_file_type(1)  # F16
+    ecrivain.add_uint32("general.quantization_version", 2)
+    ecrivain.add_string("general.type", "model")
+
+    ecrivain.add_uint32("gpt2.block_count", modele.blocs)
+    ecrivain.add_uint32("gpt2.context_length", modele.contexte)
+    ecrivain.add_uint32("gpt2.embedding_length", modele.d)
+    ecrivain.add_uint32("gpt2.feed_forward_length", 4 * modele.d)
+    ecrivain.add_uint32("gpt2.attention.head_count", modele.tetes)
+    ecrivain.add_float32("gpt2.attention.layer_norm_epsilon", 1e-5)
+
+    tokens, types, merges = _vocabulaire(dossier_tokeniseur, modele.taille_vocab)
+    ecrivain.add_string("tokenizer.ggml.model", "gpt2")
+    ecrivain.add_string("tokenizer.ggml.pre", "gpt-2")
+    ecrivain.add_array("tokenizer.ggml.tokens", tokens)
+    ecrivain.add_array("tokenizer.ggml.token_type",
+                       [TokenType.CONTROL if t == 3 else TokenType.NORMAL for t in types])
+    ecrivain.add_array("tokenizer.ggml.merges", merges)
+    ecrivain.add_uint32("tokenizer.ggml.bos_token_id", 0)
+    ecrivain.add_uint32("tokenizer.ggml.eos_token_id", 0)
+
+    def np16(valeur):
+        return valeur.detach().numpy().astype(np.float16)
+
+    def np32(valeur):
+        return valeur.detach().numpy().astype(np.float32)
+
+    ecrivain.add_tensor("token_embd.weight", np16(modele.wte.weight.data))
+    ecrivain.add_tensor("position_embd.weight", np32(modele.wpe.weight.data))
+    ecrivain.add_tensor("output_norm.weight", np32(modele.ln_f.weight.data))
+    ecrivain.add_tensor("output_norm.bias", np32(modele.ln_f.bias.data))
+    for i, bloc in enumerate(modele.couches):
+        source = f"blk.{i}"
+        ecrivain.add_tensor(f"{source}.attn_norm.weight", np32(bloc.ln1.weight.data))
+        ecrivain.add_tensor(f"{source}.attn_norm.bias", np32(bloc.ln1.bias.data))
+        ecrivain.add_tensor(f"{source}.attn_qkv.weight", np16(bloc.attn.qkv.weight.data))
+        ecrivain.add_tensor(f"{source}.attn_qkv.bias", np32(bloc.attn.qkv.bias.data))
+        ecrivain.add_tensor(f"{source}.attn_output.weight", np16(bloc.attn.projet.weight.data))
+        ecrivain.add_tensor(f"{source}.attn_output.bias", np32(bloc.attn.projet.bias.data))
+        ecrivain.add_tensor(f"{source}.ffn_norm.weight", np32(bloc.ln2.weight.data))
+        ecrivain.add_tensor(f"{source}.ffn_norm.bias", np32(bloc.ln2.bias.data))
+        ecrivain.add_tensor(f"{source}.ffn_up.weight", np16(bloc.fc.weight.data))
+        ecrivain.add_tensor(f"{source}.ffn_up.bias", np32(bloc.fc.bias.data))
+        ecrivain.add_tensor(f"{source}.ffn_down.weight", np16(bloc.projet_mlp.weight.data))
+        ecrivain.add_tensor(f"{source}.ffn_down.bias", np32(bloc.projet_mlp.bias.data))
+
+    ecrivain.write_header_to_file()
+    ecrivain.write_kv_data_to_file()
+    ecrivain.write_tensors_to_file()
+    ecrivain.close()
     return fichier_gguf
+
+
+def convertir_en_gguf(chemin_modele: str, dossier_tokeniseur: str,
+                      fichier_gguf: str) -> str:
+    try:
+        import gguf  # noqa: F401
+    except ImportError:
+        raise ImportError(
+            "La bibliothèque gguf n'est pas installée (elle écrit le format GGUF) :\n"
+            "    pip install gguf"
+        )
+    modele = Transformeur.charger(chemin_modele)
+    return _ecrire_gguf(modele, dossier_tokeniseur, fichier_gguf)
 
 
 def exporter(chemin_modele: str = CHECKPOINT_DEFAUT,
@@ -121,13 +168,12 @@ def exporter(chemin_modele: str = CHECKPOINT_DEFAUT,
         )
     exporter_gpt2(chemin_modele, dossier_tokeniseur, dossier_export)
     if verbeux:
-        print(f"Export GPT2 écrit dans {dossier_export}")
-    os.makedirs(os.path.dirname(fichier_gguf) or ".", exist_ok=True)
-    convertir_en_gguf(dossier_export, fichier_gguf)
+        print(f"Export GPT2 (copie de contrôle) écrit dans {dossier_export}")
+    convertir_en_gguf(chemin_modele, dossier_tokeniseur, fichier_gguf)
     if verbeux:
         taille = os.path.getsize(fichier_gguf) / (1024 * 1024)
         print(f"GGUF de VOLINE : {fichier_gguf} ({taille:.0f} Mo)")
-        print("Place-le dans data/modeles/ puis lance : python main.py")
+        print("Lance : python main.py")
     return fichier_gguf
 
 
