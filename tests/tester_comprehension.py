@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from voline.core.cerveau import Cerveau
+from voline.core.cerveau_regles import Cerveau
 from voline.language import normalizer
 from voline.language.intent import Message, analyser
 from voline.memory.memoire import Memoire

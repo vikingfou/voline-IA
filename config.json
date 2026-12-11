@@ -1,0 +1,9 @@
+{
+  "modele": "",
+  "dossier_modeles": "data/modeles",
+  "taille_contexte": 4096,
+  "temperature": 0.8,
+  "max_reponse": 320,
+  "nb_echanges_memoire": 6,
+  "threads": 0
+}

@@ -1,12 +1,14 @@
 """Interface de conversation en terminal.
 
+Au démarrage, VOLINE charge son modèle GGUF (détection automatique dans
+data/modeles/ ou chemin indiqué dans config.json). Si le modèle est
+absent ou impossible à charger, une erreur claire est affichée.
+
 Commandes disponibles :
   /aide            affiche l'aide
-  /memoire         liste ce que VOLINE a retenu durablement
+  /memoire         profil, corrections et connaissances retenus
   /oublier <sujet> supprime une connaissance (correction utilisateur)
-  /quitter         ferme VOLINE
-
-Le reste du texte est envoyé au cerveau comme message normal.
+  /quitter         ferme VOLINE (la mémoire persiste)
 """
 
 import os
@@ -14,8 +16,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
+from voline.configuration import charger_config, ErreurConfiguration
 from voline.core.cerveau import Cerveau
 from voline.memory.memoire import Memoire
+from voline.moteur.neuronal import MoteurGGUF, ErreurMoteur
+from voline.moteur.prompt import PROMPT_SYSTEME
 
 BANNIERE = r"""
   ██╗   ██╗ ██████╗ ██╗     ██╗███╗   ██╗███████╗
@@ -24,49 +29,63 @@ BANNIERE = r"""
   ╚██╗ ██╔╝██║   ██║██║     ██║██║╚██╗██║██╔══╝
    ╚████╔╝ ╚██████╔╝███████╗██║██║ ╚████║███████╗
     ╚═══╝   ╚═════╝ ╚══════╝╚═╝╚═╝  ╚═══╝╚══════╝
-        IA locale · indépendante · apprenante
+     IA locale · moteur neuronal GGUF · mémoire persistante
 """
 
 AIDE = """Commandes :
   /aide             cette aide
-  /memoire          ce que j'ai retenu durablement
+  /memoire          ce que j'ai retenu (profil, corrections, connaissances)
   /oublier <sujet>  j'oublie un sujet (tu peux me corriger)
   /quitter          je m'en vais (ma mémoire reste en place)
 
 Apprends-moi des choses : « retiens que Paris est la capitale de la France »
-ou répondez simplement quand je ne sais pas : je mémoriserai ta réponse."""
+et corrige-moi quand je me trompe : je le noterai."""
 
 
-def afficher_memoire(cerveau: Cerveau):
-    profil = cerveau.memoire.profil_lister()
+def afficher_memoire(cerveau):
+    memoire = cerveau.memoire
+    profil = memoire.profil_lister()
     if profil:
         print(f"  Ton profil ({len(profil)} info(s)) :")
         for attribut, valeur, statut in profil:
             print(f"  • {attribut} → {valeur}  ({statut})")
-    corrections = cerveau.memoire.compter_corrections()
+    corrections = memoire.compter_corrections()
     if corrections:
         print(f"  Corrections apprises : {corrections}")
-    connaissances = cerveau.memoire.lister_connaissances()
-    if not connaissances and not profil:
-        print("  (ma mémoire durable est encore vide, apprends-moi des choses !)")
-        return
+    connaissances = memoire.lister_connaissances()
     if connaissances:
         print(f"  {len(connaissances)} connaissance(s) en mémoire durable :")
         for sujet, valeur, confiance in connaissances[:20]:
-            fiabilite = f"{confiance:.0%}"
-            print(f"  • {sujet} → {valeur}  (confiance {fiabilite})")
+            print(f"  • {sujet} → {valeur}  (confiance {confiance:.0%})")
+    if not profil and not connaissances:
+        print("  (ma mémoire durable est encore vide, apprends-moi des choses !)")
+
+
+def demarrer_cerveau(config: dict):
+    """Charge le moteur GGUF puis le cerveau. Lève ErreurMoteur si échec."""
+    memoire = Memoire()
+    moteur = MoteurGGUF(config, PROMPT_SYSTEME)
+    return Cerveau(memoire, moteur), moteur
 
 
 def boucle():
     print(BANNIERE)
-    cerveau = Cerveau()
-    premier = cerveau.premier_contact
-    if premier:
+    try:
+        config = charger_config()
+        cerveau, moteur = demarrer_cerveau(config)
+    except (ErreurMoteur, ErreurConfiguration) as erreur:
+        print("\n[ERREUR] VOLINE ne peut pas démarrer.\n")
+        print(erreur)
+        sys.exit(1)
+
+    print(f"\n{moteur.infos()}")
+    if cerveau.premier_contact:
         print("VOLINE : Salut ! Je suis VOLINE, très heureuse de te rencontrer.")
-        print("VOLINE : Je suis toute neuve, donc un peu bête... mais j'apprends vite !")
         print("VOLINE : Comment tu t'appelles ?")
     else:
-        print("VOLINE : Me revoilà ! Ma mémoire n'a rien perdu depuis la dernière fois.")
+        suffixe = f" {cerveau.prenom}" if cerveau.prenom else ""
+        print(f"VOLINE : Me revoilà{suffixe} ! "
+              "Ma mémoire n'a rien perdu depuis la dernière fois.")
 
     while True:
         try:
@@ -95,7 +114,11 @@ def boucle():
                 print("VOLINE : Je n'ai rien trouvé à oublier avec ça.")
             continue
 
-        print("VOLINE : " + cerveau.repondre(brut))
+        try:
+            print("VOLINE : " + cerveau.repondre(brut))
+        except ErreurMoteur as erreur:
+            print(f"\n[ERREUR] {erreur}\n")
+            break
 
     cerveau.memoire.fermer()
 

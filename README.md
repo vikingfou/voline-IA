@@ -1,30 +1,55 @@
 # VOLINE AI
 
-VOLINE est une intelligence artificielle conversationnelle **construite
-from scratch**, 100 % locale, en Python pur, sans aucune dépendance à une
-IA externe (pas d'OpenAI, pas de Gemini, pas de Mistral, pas d'Ollama,
-pas de modèle pré-entraîné, pas d'API).
+VOLINE est une intelligence artificielle conversationnelle **locale et
+indépendante** : son moteur neuronal charge un modèle GGUF directement
+dans le projet (llama.cpp, via `llama-cpp-python`) — sans Ollama, sans
+serveur, sans API externe, sans abonnement.
 
-## Lancement
+## Installation
+
+```bash
+pip install -r requirements.txt
+```
+
+## Le modèle neuronal (GGUF)
+
+1. Télécharge un modèle au format GGUF, par exemple :
+   - [Qwen2.5-3B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) (fichier `*Q4_K_M.gguf`, ~2 Go)
+   - [Llama-3.2-3B-Instruct-GGUF](https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF) (~2 Go)
+   - [Qwen2.5-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) (~400 Mo, pour petits PC)
+2. Place le fichier dans `data/modeles/`.
+3. Lance VOLINE — le modèle est détecté et chargé automatiquement.
 
 ```bash
 python main.py
 ```
 
-Tests :
-```bash
-python -m unittest tests.tester_comprehension tests.tester_conversations -v
-```
+Si aucun GGUF n'est trouvé, ou s'il est illisible, VOLINE affiche une
+erreur claire avec la marche à suivre.
 
-Aucune installation, aucune bibliothèque externe : uniquement la
-bibliothèque standard Python (≥ 3.10).
+## Configuration
+
+`config.json`, à la racine, est éditable à la main :
+
+| Clé | Rôle |
+|---|---|
+| `modele` | chemin exact d'un GGUF (vide = détection automatique dans `dossier_modeles`) |
+| `dossier_modeles` | dossier scanné au démarrage (`data/modeles`) |
+| `taille_contexte` | fenêtre de contexte du modèle (4096) |
+| `temperature` | créativité des réponses (0.8) |
+| `max_reponse` | longueur maximale d'une réponse en tokens (320) |
+| `nb_echanges_memoire` | nombre d'échanges récents envoyés au modèle (6) |
+| `threads` | cœurs CPU utilisés (0 = automatique) |
+
+Le GGUF est remplaçable à tout moment : remplace le fichier ou change
+la clé `modele`.
 
 ## Commandes dans le chat
 
 | Commande | Effet |
 |---|---|
 | `/aide` | affiche l'aide |
-| `/memoire` | liste ce que VOLINE a retenu durablement |
+| `/memoire` | profil, corrections et connaissances retenus |
 | `/oublier <sujet>` | supprime une connaissance (correction) |
 | `/quitter` | ferme VOLINE (la mémoire persiste) |
 
@@ -32,117 +57,76 @@ bibliothèque standard Python (≥ 3.10).
 
 ```
 voline/
+├── configuration.py       lecture de config.json, valeurs par défaut
 ├── core/
-│   ├── cerveau.py        pipeline de compréhension en 7 étapes (voir plus bas)
-│   └── personnalite.py   ton, humour, variations de style (jamais 2× la même phrase)
+│   ├── cerveau.py         cœur neuronal : mémoire + prompt + génération
+│   ├── cerveau_regles.py  cœur à règles historique (repli sans modèle, tests)
+│   └── personnalite.py    personnalité historique + formulations variées
+├── moteur/
+│   ├── neuronal.py        chargement GGUF direct (llama-cpp-python) + génération
+│   └── prompt.py          prompt système (personnalité) + contexte mémoire
 ├── knowledge/
-│   ├── donnees.py        base de connaissances intégrée (écrite à la main)
-│   └── base.py           moteur de recherche tolérant aux fautes
+│   ├── donnees.py         connaissances de départ, écrites à la main
+│   └── base.py            recherche tolérante aux fautes, fusion avec l'appris
 ├── language/
-│   ├── normalizer.py     « salu sava » → « salut ça va » (dictionnaire + similarité)
-│   ├── analyseur.py      analyse sémantique : intentions scorées + extraction d'entités
-│   └── intent.py         détecteur d'intentions historique (conservé pour compatibilité)
+│   ├── normalizer.py      normalisation du français fautif
+│   ├── analyseur.py       analyse sémantique : intentions scorées + entités
+│   └── intent.py          détecteur d'intentions historique
 ├── memory/
-│   └── memoire.py        5 mémoires : immédiate, conversationnelle, durable,
-│                         profil (infos confirmées vs suppositions), corrections
+│   └── memoire.py         mémoires : immédiate, durable (SQLite), profil,
+│                          corrections, index de recherche des conversations
 ├── reasoning/
-│   └── problemes.py      petits problèmes énoncés en mots (« j'ai trois pommes... »)
+│   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
-    └── cli.py            chat dans le terminal
-tests/
-├── tester_comprehension.py   tests unitaires
-└── tester_conversations.py   10 tests conversationnels obligatoires + cohérence
-data/
-└── voline.db             mémoire durable (créée automatiquement)
+    └── cli.py             chat dans le terminal
+tests/                     65 tests (moteur, mémoire, conversations, compréhension)
+data/modeles/              ← place ton fichier GGUF ici (non versionné)
 ```
 
-## Le pipeline de compréhension
+## Comment ça fonctionne
 
-Chaque message traverse sept étapes avant qu'une réponse parte :
+- **Le modèle neuronal assure la compréhension et la génération** :
+  aucune réponse de conversation n'est préprogrammée.
+- **La mémoire reste gérée par le projet** : profil (prénom, pseudo,
+  habitation, préférences), connaissances apprises (« retiens que... »),
+  corrections, sujets abordés — tout est stocké en SQLite, persiste
+  après redémarrage, est consultable via `/memoire` et corrigeable.
+  Les informations utiles sont injectées dans le prompt à chaque tour.
+- **Une information confirmée n'est jamais remplacée par une
+  supposition** : seule une correction explicite la modifie, et chaque
+  correction est historisée.
+- Un indicateur de raisonnement (calculs en mots, « j'ai trois pommes
+  et j'en donne une... ») est calculé par le projet et fourni au modèle,
+  qui l'utilise naturellement dans sa réponse.
 
-1. **Compréhension** : normalisation (fautes, abréviations, accents),
-   puis analyse sémantique ;
-2. **Intention** : chaque intention candidate reçoit un score, la
-   meilleure gagne (se présenter, poser une question, donner une
-   information, corriger, raconter, plaisanterie, changer de sujet,
-   reprendre...) ;
-3. **Contexte** : attentes en cours (question restée sans réponse,
-   prénom demandé, correction en attente de confirmation), sujet courant ;
-4. **Mémoire** : profil utilisateur (prénom, pseudo, habitation,
-   préférences), connaissances, échanges indexés mot à mot (recherche
-   sans relire tout l'historique) ;
-5. **Connaissances** : base intégrée + connaissances apprises, avec
-   relations structurées (capitale, pays, pourquoi...) ;
-6. **Construction** : réponse adaptée, courte par défaut ;
-7. **Vérification** : la réponse répond-elle vraiment à la question ?
-   Sinon, VOLINE demande une précision au lieu de changer de sujet.
+## Tests
 
-Règle d'or de la mémoire : une information **confirmée** n'est jamais
-remacée par une supposition — seule une correction explicite la modifie,
-et chaque correction est historisée.
+```bash
+python -m unittest discover -s tests -v
+```
 
-## Ce que VOLINE sait faire (phase 1)
-
-- Comprendre le français familier et fautif (« salu sava », « jsui fatigué »).
-- Identifier l'intention : salutation, humeur, question, apprentissage...
-- Retenir ton prénom et t'appeler par ton nom.
-- Apprendre explicitement : « retiens que Paris est la capitale de la France ».
-- Apprendre implicitement : pose-lui une question, elle ne sait pas,
-  réponds-lui → elle mémorise ta réponse et te remercie.
-- Poser des hypothèses quand elle devine un fait (« X est Y ») et demander
-  confirmation avant d'y croire.
-- Se souvenir de tout après fermeture et redémarrage (SQLite).
-- Consulter sa mémoire (`/memoire`) et la corriger (`/oublier <sujet>`).
-- Répondre avec sa personnalité : féminine, joyeuse, un peu taquine,
-  avec de l'humour, des avis, et plusieurs formulations différentes
-  pour un même type de réponse.
-- Répondre à de vraies questions grâce à sa base de connaissances
-  intégrée (~60 entités : géographie, sciences, astronomie, personnes
-  célèbres, culture, informatique) :
-  - « c'est quoi la capitale de la franse ? » → **Paris** (faute tolérée)
-  - « où se trouve Lyon ? » → en France
-  - « qui est Einstein ? » → biographie courte
-  - « c'est quoi un quark ? » → définition scientifique
-  - « combien font 12 plus 5 » → calcul en lettres ou en chiffres
-  - « quelle heure est-il ? » → heure et date locales
-- Distinguer enseignement explicite et question : « retiens que Tokyo
-  est la capitale du Japon » enrichit sa base, puis « c'est quoi la
-  capitale du Japon ? » fonctionne immédiatement.
-- Prioriser ce que l'utilisateur lui a appris sur la base intégrée.
-- Retenir ton **profil** : prénom, pseudonyme, habitation, préférences
-  (« j'adore le foot », « j'habite à Lyon ») — et y répondre ensuite
-  (« tu sais ce que j'aime ? »).
-- Accepter tes **corrections** (« non, je voulais dire... ») et corriger
-  la bonne information, la bonne entité ou la bonne question en attente.
-- Résoudre des **petits problèmes en mots** : « j'ai trois pommes et
-  j'en donne une, combien m'en reste-t-il ? » → deux (avec l'explication).
-- Expliquer ses réponses (« pourquoi le ciel est bleu ? ») et reconnaître
-  ce qu'elle ne sait pas.
-- Reprendre une conversation (« on en était où ? ») et suivre un
-  changement de sujet sans rester bloquée.
+- `tester_moteur.py` : détection du GGUF, erreurs claires, prompts,
+  intégration mémoire du cerveau neuronal (modèle simulé) ;
+- `tester_conversations.py` : les 10 scénarios conversationnels
+  obligatoires + cohérence (sur le cerveau à règles, qui reste le
+  socle testable sans modèle) ;
+- `tester_comprehension.py` : normalisation, intentions, connaissances.
 
 ## Feuille de route
 
-1. ✅ Architecture propre + premier cœur conversationnel
-2. ✅ Compréhension du français (normalisation + intentions)
-3. ✅ Mémoire persistante à 3 niveaux
-4. ✅ Raisonnement de base (contexte, hypothèses, confirmation)
-5. ✅ Vraies connaissances : base intégrée (~60 entités), questions
-   structurées (capitale, localisation, biographie, définition),
-   calcul mental, heure/date
-6. ✅ Refonte de la compréhension : analyse sémantique à intentions
-   scorées, profil utilisateur structuré, mémoires des corrections,
-   raisonnement sur petits problèmes en mots, vérification des
-   réponses, 10 tests conversationnels obligatoires (46 tests au total)
-7. ⬜ Moteur neuronal écrit from scratch (numpy)
-8. ⬜ Apprentissage progressif par feedback
-9. ⬜ Personnalité affinée et apprise
-10. ⬜ Tests approfondis + interface graphique
+1. ✅ Architecture + cœur conversationnel
+2. ✅ Compréhension du français (normalisation, intentions, entités)
+3. ✅ Mémoire persistante (profil, corrections, connaissances)
+4. ✅ Moteur neuronal GGUF intégré (llama.cpp, 100 % local)
+5. ✅ Conversation naturelle générée par le modèle
+6. ⬜ Réglage de la personnalité sur de longues conversations
+7. ⬜ Apprentissage progressif enrichi
+8. ⬜ Interface graphique
 
 ## Règles du projet
 
-- Aucun modèle d'IA pré-entraîné.
-- Aucune API d'IA externe.
-- Aucune autre IA ne génère les réponses de VOLINE.
-- Chaque module est documenté et testé avant de passer à la suite.
+- Fonctionnement 100 % local, aucun service ni API d'IA externe.
+- Pas d'Ollama : le GGUF est chargé directement par le projet.
+- Le fichier GGUF est remplaçable en une ligne de config.
 - Les fonctionnalités validées ne sont jamais cassées par les suivantes.
+- Priorité à la conversation naturelle avant toute spécialisation.
