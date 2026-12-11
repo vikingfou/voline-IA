@@ -36,6 +36,23 @@ python main.py
 Si aucun GGUF n'est trouvé, ou s'il est illisible, VOLINE affiche une
 erreur claire avec la marche à suivre.
 
+## Rester à jour
+
+Plus besoin de taper `git pull` : pendant les conversations, VOLINE
+vérifie les nouveautés du projet **toutes les 5 minutes** en tâche de
+fond (réglable avec `maj_auto` et `intervalle_maj` dans config.json).
+Quand elle récupère quelque chose, elle te le dit et un redémarrage
+applique la mise à jour. Rien n'est jamais bloquant : sans réseau, sans
+Git, ou installée en ZIP, elle fonctionne quand même.
+
+À la demande, hors conversation :
+
+```bash
+python mettre_a_jour.py        # nouveautés + bibliothèques
+```
+
+Sous Windows, `voline.bat` (double-clic) met à jour puis lance VOLINE.
+
 ## Le GGUF de VOLINE : son propre cerveau génératif
 
 VOLINE peut aussi **fabriquer son propre fichier GGUF** : un modèle
@@ -121,6 +138,8 @@ python entrainer.py --epoques 60
 | `dossier_neurone` | dossier du cerveau entraîné (`data/neurone`) |
 | `dossier_tokeniseur` | tokeniseur du modèle génératif (`data/generatif/tokeniseur`) |
 | `top_k` | échantillonnage : nombre de tokens candidats (40 ; 0 = tous) |
+| `maj_auto` | mise à jour automatique du projet pendant les conversations (true) |
+| `intervalle_maj` | intervalle entre deux vérifications en secondes (300 = 5 min) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
@@ -177,7 +196,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     98 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison)
+tests/                     103 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, mise à jour)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)

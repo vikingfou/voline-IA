@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from voline.configuration import charger_config, ErreurConfiguration
 from voline.core.cerveau import Cerveau
 from voline.memory.memoire import Memoire
+from voline.miseajour import SurveillantMiseAJour
 from voline.moteur.proprietaire import MoteurVoline, creer_moteur
 from voline.moteur.prompt import PROMPT_SYSTEME
 
@@ -68,10 +69,20 @@ def demarrer_cerveau(config: dict):
     return Cerveau(memoire, moteur), moteur
 
 
+def surveiller_mises_a_jour(config: dict):
+    if not config.get("maj_auto", True):
+        return
+    intervalle = int(config.get("intervalle_maj", 300))
+    SurveillantMiseAJour(intervalle).demarrer()
+    print(f"Mise à jour automatique : je vérifie les nouveautés "
+          f"toutes les {intervalle // 60} min.")
+
+
 def boucle():
     print(BANNIERE)
     try:
         config = charger_config()
+        surveiller_mises_a_jour(config)
         cerveau, moteur = demarrer_cerveau(config)
     except (ErreurMoteur, ErreurConfiguration) as erreur:
         print("\n[ERREUR] VOLINE ne peut pas démarrer.\n")

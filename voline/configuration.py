@@ -21,6 +21,8 @@ DEFAUTS = {
     "nb_echanges_memoire": 6,
     "seuil_intention": 0.35,
     "dossier_neurone": "data/neurone",
+    "maj_auto": True,
+    "intervalle_maj": 300,
     "threads": 0,
 }
 
