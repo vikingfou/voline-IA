@@ -13,10 +13,12 @@ pip install -r requirements.txt
 
 ## Le modèle neuronal (GGUF)
 
-1. Télécharge un modèle au format GGUF, par exemple :
+1. Télécharge un modèle au format GGUF, par exemple (par ordre de
+   préférence pour le **français**) :
+   - [Llama-3.2-3B-Instruct-GGUF](https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF) (~2 Go, excellent français)
    - [Qwen2.5-3B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) (fichier `*Q4_K_M.gguf`, ~2 Go)
-   - [Llama-3.2-3B-Instruct-GGUF](https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF) (~2 Go)
-   - [Qwen2.5-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) (~400 Mo, pour petits PC)
+   - [Qwen2.5-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) (~400 Mo, pour petits PC, français plus limité)
+   - [Mistral-7B-Instruct-GGUF](https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-GGUF) (~4,5 Go, très bon français, PC plus puissant conseillé)
 2. Place le fichier dans `data/modeles/`.
 3. Lance VOLINE — le modèle est détecté et chargé automatiquement.
 
