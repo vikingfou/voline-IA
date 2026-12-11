@@ -21,6 +21,7 @@ from voline.configuration import charger_config, ErreurConfiguration
 from voline.core.cerveau import Cerveau
 from voline.memory.memoire import Memoire
 from voline.miseajour import SurveillantMiseAJour
+from voline.moteur.neuronal import ErreurMoteur
 from voline.moteur.proprietaire import MoteurVoline, creer_moteur
 from voline.moteur.prompt import PROMPT_SYSTEME
 from voline.sauvegarde import ErreurSauvegarde, lister as lister_sauvegardes
