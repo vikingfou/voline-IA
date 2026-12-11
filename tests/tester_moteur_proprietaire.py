@@ -123,5 +123,24 @@ class TestMoteurVoline(BaseMoteur):
         self.assertFalse(est_modele_voline(chemin))
 
 
+class TestEpuration(BaseMoteur):
+    def epure(self, texte, **surcharge):
+        moteur = MoteurVoline(self.config(**surcharge), "systeme")
+        return moteur._epurer(texte)
+
+    def test_lignes_vides_et_espaces_reduits(self):
+        self.assertEqual(self.epure("bonjour\n\n\nla bourse"), "bonjour la bourse")
+
+    def test_mots_repetes_coupees(self):
+        self.assertEqual(self.epure("voir voir voir voir fort"), "voir fort")
+
+    def test_ponctuation_orpheline_en_tete(self):
+        self.assertEqual(self.epure(". , c'un-il dans la"), "c'un-il dans la")
+
+    def test_limite_de_phrases(self):
+        texte = self.epure("un mot. deux mots ! trois mots ? quatre mots. cinq.", max_phrases=2)
+        self.assertEqual(texte, "un mot. deux mots !")
+
+
 if __name__ == "__main__":
     unittest.main()

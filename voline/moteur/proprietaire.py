@@ -17,6 +17,7 @@ téléchargé), la fabrique creer_moteur bascule sur le moteur llama.cpp
 
 import glob
 import os
+import re
 import time
 
 import numpy as np
@@ -262,4 +263,15 @@ class MoteurVoline:
                 produits.pop()
                 break
 
-        return self.decoder(produits)
+        return self._epurer(self.decoder(produits))
+
+    def _epurer(self, texte: str) -> str:
+        """Rend la réponse lisible : une ligne, pas de boucles, des phrases."""
+        texte = re.sub(r"\s+", " ", texte).strip()
+        texte = re.sub(r"\b(\S+)( \1){2,}\b", r"\1", texte)
+        texte = texte.lstrip(" ,.;:!?\u00bf'\"\u00ab\u00bb-")
+        max_phrases = int(self.config.get("max_phrases", 3))
+        fins = [m.end() for m in re.finditer(r"[.!?]", texte)]
+        if len(fins) > max_phrases:
+            texte = texte[:fins[max_phrases - 1]]
+        return texte.strip()
