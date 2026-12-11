@@ -13,5 +13,19 @@
   "intervalle_maj": 300,
   "sauvegarde_auto": true,
   "sauvegardes_gardees": 10,
+  "apprentissage_auto": true,
+  "apprentissage_web": true,
+  "intervalle_etudes": 3600,
+  "epoques_etudes": 1,
+  "pages_etude": 10,
+  "config_generatif": "demo",
+  "sujets_etude": [
+    "Bourse des valeurs", "Analyse technique", "Analyse fondamentale",
+    "Inflation", "Banque centrale", "Dividende", "Marché des changes",
+    "Cryptomonnaie", "Effet de levier", "Indice boursier",
+    "Obligation (finance)", "Matière première", "Capitalisation boursière",
+    "Fonds indiciel (ETF)", "Trading algorithmique", "Valeur mobilière",
+    "Taux d'intérêt", "Risque financier"
+  ],
   "threads": 0
 }

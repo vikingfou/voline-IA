@@ -48,14 +48,17 @@ def config_grand() -> dict:
 
 def entrainer(corpus: str = "corpus", sortie: str = CHEMIN_MODELE,
               reprendre: bool = False, verbeux: bool = True,
-              graine: int = 0, **parametres) -> dict:
+              graine: int = 0,
+              dossier_tokeniseur: str = os.path.join("data", "generatif", "tokeniseur"),
+              **parametres) -> dict:
     torch.manual_seed(graine)
 
-    tokeniseur = charger_tokeniseur()
+    tokeniseur = charger_tokeniseur(dossier_tokeniseur)
     if tokeniseur is None:
         tokeniseur = entrainer_tokeniseur(corpus,
                                           taille_vocab=parametres.get("taille_vocab",
-                                                                      TAILLE_VOCAB_DEFAUT))
+                                                                      TAILLE_VOCAB_DEFAUT),
+                                          dossier_sortie=dossier_tokeniseur)
     taille_vocab = tokeniseur.get_vocab_size() + MARGE_VOCAB
 
     train, validation = charger_corpus(tokeniseur, corpus, parametres["contexte"])
@@ -114,6 +117,44 @@ def entrainer(corpus: str = "corpus", sortie: str = CHEMIN_MODELE,
         "historique": historique,
         "parametres": {**parametres, "taille_vocab": taille_vocab, "graine": graine},
     }
+
+
+def creer_vierge(sortie: str = CHEMIN_MODELE, grand: bool = False,
+                 corpus: str = "corpus",
+                 dossier_tokeniseur: str = os.path.join("data", "generatif", "tokeniseur"),
+                 fichier_gguf: str = os.path.join("data", "modeles", "voline.gguf"),
+                 parametres: dict = None, verbeux: bool = True) -> str:
+    """Initialise un cerveau tout neuf (poids aléatoires) et exporte son GGUF.
+
+    Aucun entraînement : c'est le point de départ vierge, prêt pour
+    apprendre. Si un tokeniseur existe déjà il est réutilisé (le cerveau
+    vierge reste lisible par VOLINE) ; sinon il est entraîné sur corpus/.
+    """
+    reglages = dict(config_grand() if grand else config_demo())
+    if parametres:
+        reglages.update(parametres)
+    reglages.pop("epoques", None)
+
+    tokeniseur = charger_tokeniseur(dossier_tokeniseur)
+    if tokeniseur is None:
+        tokeniseur = entrainer_tokeniseur(corpus,
+                                          taille_vocab=reglages.get("taille_vocab",
+                                                                    TAILLE_VOCAB_DEFAUT),
+                                          dossier_sortie=dossier_tokeniseur)
+    taille_vocab = tokeniseur.get_vocab_size() + MARGE_VOCAB
+
+    modele = Transformeur(taille_vocab, d=reglages["d"], tetes=reglages["tetes"],
+                          blocs=reglages["blocs"], contexte=reglages["contexte"])
+    os.makedirs(os.path.dirname(sortie) or ".", exist_ok=True)
+    modele.sauvegarder(sortie)
+    if verbeux:
+        print(f"Cerveau vierge créé : {sortie} "
+              f"(d={reglages['d']}, {reglages['blocs']} blocs, contexte {reglages['contexte']})")
+
+    from voline.generatif.exporter import exporter as exporter_gguf
+    return exporter_gguf(chemin_modele=sortie,
+                         dossier_tokeniseur=dossier_tokeniseur,
+                         fichier_gguf=fichier_gguf, verbeux=verbeux)
 
 
 def main(argv=None):

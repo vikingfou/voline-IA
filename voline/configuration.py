@@ -25,6 +25,12 @@ DEFAUTS = {
     "intervalle_maj": 300,
     "sauvegarde_auto": True,
     "sauvegardes_gardees": 10,
+    "apprentissage_auto": True,
+    "apprentissage_web": True,
+    "intervalle_etudes": 3600,
+    "epoques_etudes": 1,
+    "pages_etude": 10,
+    "config_generatif": "demo",
     "threads": 0,
 }
 

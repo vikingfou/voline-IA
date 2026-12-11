@@ -102,6 +102,38 @@ python main.py                                 # VOLINE parle avec son propre GG
 (`gguf`, la bibliothèque qui écrit/lit le format, est dans
 `requirements.txt`.)
 
+Tu peux aussi créer d'abord un **cerveau vierge** (poids aléatoires, zéro
+connaissance) et laisser l'étude automatique faire le reste :
+
+```bash
+python creer_cerveau.py        # GGUF vierge → data/modeles/voline.gguf
+python etudier.py              # lecture + entraînement + nouveau GGUF
+```
+
+## Elle apprend toute seule, dès l'ouverture
+
+À chaque démarrage (clé `apprentissage_auto`, activée par défaut),
+VOLINE étudie en tâche de fond, sans jamais gêner la conversation :
+
+1. **elle lit** de nouvelles pages libres sur Wikipédia (sujets bourse et
+   finance par défaut, réglables dans `sujets_etude`) — une page à la
+   fois, tempo respectueuse, source créditée en tête de chaque fichier
+   (`corpus/internet/`, jamais retéléchargée) ;
+2. **elle s'entraîne** sur tout son corpus (dialogues, connaissances,
+   pages lues), en reprenant son cerveau là où il en était ;
+3. **elle publie** un nouveau GGUF — l'ancien cerveau est mis à l'abri
+   automatiquement, tout est réversible via les sauvegardes.
+
+Quand un nouveau cerveau est prêt, elle te le dit : redémarre pour en
+profiter. Réglages : `apprentissage_web` (couper le web),
+`intervalle_etudes` (fréquence, 3600 s), `epoques_etudes` (intensité),
+`pages_etude` (max de nouvelles pages par session), `config_generatif`
+(`demo` ou `grand`). Hors conversation : `python etudier.py` (voir ses
+options, dont `--sans-web` et `--grand`).
+
+À savoir : plus elle lit et s'entraîne, mieux elle parle — c'est
+progressif. Les pages collectées restent sur ton PC.
+
 Le corpus de départ est dans `corpus/` :
 
 - `dialogues.txt` — des conversations de VOLINE (sa personnalité) ;
@@ -165,6 +197,13 @@ python entrainer.py --epoques 60
 | `intervalle_maj` | intervalle entre deux vérifications en secondes (300 = 5 min) |
 | `sauvegarde_auto` | capture de l'état du projet à chaque démarrage (true) |
 | `sauvegardes_gardees` | nombre de sauvegardes conservées (10) |
+| `apprentissage_auto` | session d'études en tâche de fond au démarrage (true) |
+| `apprentissage_web` | collecte de pages Wikipédia pendant les études (true) |
+| `intervalle_etudes` | secondes entre deux sessions d'études (3600) |
+| `epoques_etudes` | passages d'entraînement par session (1) |
+| `pages_etude` | nouvelles pages web max par session (10) |
+| `config_generatif` | taille du cerveau génératif : `demo` ou `grand` |
+| `sujets_etude` | pages Wikipédia à apprendre (liste, bourse/finance) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
@@ -185,6 +224,9 @@ la clé `modele`.
 voline/
 ├── configuration.py       lecture de config.json, valeurs par défaut
 ├── sauvegarde.py          sauvegardes locales versionnées, dédupliquées, restaurables
+├── apprentissage/
+│   ├── collecte_web.py    lecture du web libre (Wikipédia FR, tempo, attribution)
+│   └── etudes.py          sessions d'études : collecte → entraînement → export GGUF
 ├── neuronal/
 │   ├── texte.py           vectorisation du français (n-grammes hachés, from scratch)
 │   ├── reseau.py          réseau multicouche numpy : init aléatoire, rétropropagation,
@@ -223,7 +265,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     113 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, mise à jour)
+tests/                     124 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)
@@ -273,7 +315,7 @@ python -m unittest discover -s tests -v
 5. ✅ Conversation naturelle générée par le modèle
 6. ✅ Apprentissage hors utilisation (réseau from scratch + collecte)
 7. ✅ Chaîne générative complète : tokeniseur + transformeur + entraînement + export GGUF maison
-8. ⬜ Grossir le corpus et la taille du modèle (qualité de conversation)
+8. ◐ Grossir le corpus et la taille du modèle (études automatiques au démarrage, corpus extensible)
 9. ⬜ Réglage de la personnalité sur de longues conversations
 10. ⬜ Interface graphique
 

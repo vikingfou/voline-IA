@@ -96,6 +96,16 @@ def afficher_sauvegardes():
     print("  Restauration : python sauvegarder.py --restaurer derniere")
 
 
+def demarrer_etudes(config: dict):
+    if not config.get("apprentissage_auto", True):
+        return
+    from voline.apprentissage.etudes import EtudiantAuto
+    intervalle = int(config.get("intervalle_etudes", 3600))
+    EtudiantAuto(config, intervalle).demarrer()
+    print(f"Études automatiques : je lis et je m'entraîne en tâche de fond "
+          f"(session toutes les {intervalle // 60} min).")
+
+
 def surveiller_mises_a_jour(config: dict):
     if not config.get("maj_auto", False):
         return
@@ -111,6 +121,7 @@ def boucle():
         config = charger_config()
         sauvegarder_au_demarrage(config)
         surveiller_mises_a_jour(config)
+        demarrer_etudes(config)
         cerveau, moteur = demarrer_cerveau(config)
     except (ErreurMoteur, ErreurConfiguration) as erreur:
         print("\n[ERREUR] VOLINE ne peut pas démarrer.\n")
