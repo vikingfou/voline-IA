@@ -1,0 +1,55 @@
+{
+  "parametres": {
+    "taille_vocab": 6000,
+    "d": 384,
+    "tetes": 8,
+    "blocs": 8,
+    "contexte": 256,
+    "lot": 16,
+    "taux": 0.0003
+  },
+  "taille_vocab": 6008,
+  "n_parametres": 16601856,
+  "meilleur": {
+    "perte": 4.193,
+    "epoque": 6
+  },
+  "historique": [
+    {
+      "epoch": 1,
+      "perte_train": 5.877,
+      "perte_validation": 5.383,
+      "secondes": 623.6
+    },
+    {
+      "epoch": 2,
+      "perte_train": 4.918,
+      "perte_validation": 4.837,
+      "secondes": 621.6
+    },
+    {
+      "epoch": 3,
+      "perte_train": 4.387,
+      "perte_validation": 4.526,
+      "secondes": 624.4
+    },
+    {
+      "epoch": 4,
+      "perte_train": 4.047,
+      "perte_validation": 4.366,
+      "secondes": 623.7
+    },
+    {
+      "epoch": 5,
+      "perte_train": 3.793,
+      "perte_validation": 4.252,
+      "secondes": 623.6
+    },
+    {
+      "epoch": 6,
+      "perte_train": 3.579,
+      "perte_validation": 4.193,
+      "secondes": 623.8
+    }
+  ]
+}
