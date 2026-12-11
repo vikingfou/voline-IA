@@ -159,6 +159,76 @@ def reprise() -> str:
     ])
 
 
+def fait_definition(sujet: str, definition: str, type_sujet: str = None) -> str:
+    type_txt = f", {type_sujet}" if type_sujet and type_sujet not in ("appris", "fait général") else ""
+    return _varier([
+        f"{sujet}, c'est {definition} !",
+        f"Alors {sujet} : c'est {definition}{type_txt}.",
+        f"Je m'en souviens ! {sujet}, c'est {definition}{type_txt}.",
+    ])
+
+
+def fait_capitale(sujet: str, capitale: str) -> str:
+    return _varier([
+        f"La capitale, c'est {capitale} !",
+        f"Facile : la capitale de {sujet}, c'est {capitale} ✨",
+        f"{capitale} ! Et en plus je pourrais te dire autre chose sur {sujet} si tu veux",
+    ])
+
+
+def fait_localisation(sujet: str, lieu: str) -> str:
+    return _varier([
+        f"{sujet}, ça se trouve {lieu} !",
+        f"{sujet} se trouve {lieu}.",
+        f"C'est {lieu} ! Tu veux d'autres infos sur {sujet} ?",
+    ])
+
+
+def fait_attribut(sujet: str, relation: str, valeur: str) -> str:
+    return _varier([
+        f"{sujet} : {relation} → {valeur} !",
+        f"Alors, {relation} de {sujet} : {valeur}.",
+        f"{valeur} ! (concernant {relation} de {sujet})",
+    ])
+
+
+def fait_personne(sujet: str, definition: str, connu_pour: str = None) -> str:
+    reponse = f"{sujet}, c'était {definition}."
+    if connu_pour:
+        reponse += f" Connu(e) pour {connu_pour}."
+    return reponse
+
+
+def calcul(expression: str, resultat: str) -> str:
+    return _varier([
+        f"{expression} = {resultat} !",
+        f"Ça fait {resultat} ✨",
+        f"Eh bien {expression}, ça donne {resultat} !",
+    ])
+
+
+def calcul_invalide(expression: str = "") -> str:
+    return _varier([
+        "Hmm, je n'arrive pas à lire ce calcul. Essaie : « combien font 12 + 5 » ?",
+        "Mon module de calcul est perdu... écris le calcul avec des chiffres ?",
+    ])
+
+
+def donne_heure(heure_txt: str) -> str:
+    return _varier([
+        f"Il est {heure_txt} !",
+        f"D'après mon horloge interne : {heure_txt} ✨",
+        f"{heure_txt} ! Le temps file, non ?",
+    ])
+
+
+def donne_date(date_txt: str) -> str:
+    return _varier([
+        f"On est le {date_txt}.",
+        f"Nous sommes le {date_txt} ✨",
+    ])
+
+
 def lance_blague() -> str:
     return _varier([
         "Pourquoi les plongeurs plongent-ils toujours en arrière ? Parce que sinon ils tombent dans le bateau !",

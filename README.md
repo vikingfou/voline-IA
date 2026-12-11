@@ -30,6 +30,9 @@ voline/
 ├── core/
 │   ├── cerveau.py        orchestrateur : comprend, raisonne, répond
 │   └── personnalite.py   ton, humour, variations de style
+├── knowledge/
+│   ├── donnees.py        base de connaissances intégrée (écrite à la main)
+│   └── base.py           moteur de recherche tolérant aux fautes
 ├── language/
 │   ├── normalizer.py     « salu sava » → « salut ça va » (dictionnaire + similarité)
 │   └── intent.py         identification de l'intention derrière un message
@@ -37,6 +40,8 @@ voline/
 │   └── memoire.py        3 niveaux : immédiate, conversationnelle, durable (SQLite)
 └── interface/
     └── cli.py            chat dans le terminal
+tests/
+└── tester_comprehension.py   24 tests (python -m unittest tests.tester_comprehension -v)
 data/
 └── voline.db             mémoire durable (créée automatiquement)
 ```
@@ -56,6 +61,19 @@ data/
 - Répondre avec sa personnalité : féminine, joyeuse, un peu taquine,
   avec de l'humour, des avis, et plusieurs formulations différentes
   pour un même type de réponse.
+- Répondre à de vraies questions grâce à sa base de connaissances
+  intégrée (~60 entités : géographie, sciences, astronomie, personnes
+  célèbres, culture, informatique) :
+  - « c'est quoi la capitale de la franse ? » → **Paris** (faute tolérée)
+  - « où se trouve Lyon ? » → en France
+  - « qui est Einstein ? » → biographie courte
+  - « c'est quoi un quark ? » → définition scientifique
+  - « combien font 12 plus 5 » → calcul en lettres ou en chiffres
+  - « quelle heure est-il ? » → heure et date locales
+- Distinguer enseignement explicite et question : « retiens que Tokyo
+  est la capitale du Japon » enrichit sa base, puis « c'est quoi la
+  capitale du Japon ? » fonctionne immédiatement.
+- Prioriser ce que l'utilisateur lui a appris sur la base intégrée.
 
 ## Feuille de route
 
@@ -63,10 +81,13 @@ data/
 2. ✅ Compréhension du français (normalisation + intentions)
 3. ✅ Mémoire persistante à 3 niveaux
 4. ✅ Raisonnement de base (contexte, hypothèses, confirmation)
-5. ⬜ Moteur neuronal écrit from scratch (numpy)
-6. ⬜ Apprentissage progressif par feedback
-7. ⬜ Personnalité affinée et apprise
-8. ⬜ Tests approfondis + interface graphique
+5. ✅ Vraies connaissances : base intégrée (~60 entités), questions
+   structurées (capitale, localisation, biographie, définition),
+   calcul mental, heure/date — 24 tests automatisés
+6. ⬜ Moteur neuronal écrit from scratch (numpy)
+7. ⬜ Apprentissage progressif par feedback
+8. ⬜ Personnalité affinée et apprise
+9. ⬜ Tests approfondis + interface graphique
 
 ## Règles du projet
 

@@ -28,6 +28,13 @@ class Intention:
 
 
 MOTIFS = [
+    ("HEURE_DATE", r"\b(quelle heure|il est quelle heure|quel jour|quelle date|on est quel jour)\b"),
+    # l'enseignement explicite prime sur toute autre lecture
+    ("APPRENDRE", r"^(apprends que|retiens que|note que)s?\s+(.+)|^(apprends|retiens)\s*:\s*(.+)"),
+    ("CAPITALE", r"\b(capitale|capital)\s+(d[eu]|des|de la|de l')\s*\w"),
+    ("LOCALISATION", r"\b(où se trouve|ou se trouve|où est situé|dans quel pays|dans quelle ville|dans quelle région|où est)\b"),
+    ("QUI_EST", r"^qui (est|était|etait|sont)\s+\w"),
+    ("QUE_VEUT_DIRE", r"\b(que veut dire|que signifie|ça veut dire quoi|c'est quoi le sens de)\b"),
     ("SALUTATION", r"\b(salut|bonjour|bonsoir|coucou|hello|yo|hey)\b"),
     ("AUREVOIR", r"\b(au revoir|bye|à\ demain|bonne nuit|ciao|adieu|a\+)\b"),
     ("COMMENT_VA", r"^(ça va|comment vas[- ]tu|comment tu vas|comment ca va|ca va|comment tu te sens)\b"),
@@ -38,7 +45,6 @@ MOTIFS = [
     ("DEMENDER_AGE", r"\b(quel âge as[- ]tu|tu as quel âge|ton âge)\b"),
     ("HUMEUR_POSITIVE", r"\b(je vais bien|ça va bien|super|génial|je suis (content|heureux|heureuse|ravi))\b"),
     ("HUMEUR_NEGATIVE", r"\b(je vais (pas|mal)|pas bien|je suis (triste|fatigué|fatiguée|déprimé|stressé|mal))\b"),
-    ("APPRENDRE", r"^(apprends que|retiens que|note que)s?\s+(.+)|^(apprends|retiens)\s*:\s*(.+)"),
     ("DEMANDE_DEF", r"\b(c'est quoi|qu'est-ce que|qu'est[- ]ce qu'|tu sais ce que c'est)\b"),
     ("DEMANDE_SOUVENIR", r"\b(qu'est[- ]ce que tu sais sur|tu te souviens de|tu connais (mon|ma|mes))\b"),
     ("BLAGUE", r"\b(raconte une blague|une blague|fais moi rire|tu connais une blague)\b"),
@@ -52,10 +58,25 @@ MOTIFS = [
 
 COEUR = re.compile(r"\b(s 'appelle|s'appelle|je m'appelle)\s+(?P<valeur>[\w' -]+)")
 
+INDICES_CALCUL = re.compile(r"\d\s*[+\-*/x×]"), re.compile(r"\b(combien font|combien fait|calcule|combien ça fait)\b")
+
+
+def est_calcul(texte: str) -> bool:
+    """Détecte un calcul écrit en chiffres ou en lettres."""
+    if INDICES_CALCUL[0].search(texte):
+        return True
+    if INDICES_CALCUL[1].search(texte):
+        return True
+    mots_calcul = ("plus", "moins", "fois", "divisé")
+    return bool(re.search(r"\d", texte) and any(m in texte for m in mots_calcul))
+
 
 def analyser(message: Message) -> Intention:
     """Détermine l'intention dominante d'un message normalisé."""
     texte = message.normalise
+
+    if est_calcul(texte):
+        return Intention(type="CALCUL", confiance=0.9)
 
     for type_int, motif in MOTIFS:
         m = re.search(motif, texte)
