@@ -18,6 +18,7 @@ from difflib import SequenceMatcher
 ABREVIATIONS = {
     "salu": "salut", "slut": "salut", "slt": "salut", "coucouu": "coucou",
     "cc": "coucou", "bjr": "bonjour", "bsr": "bonsoir",
+    "koment": "comment", "komen": "comment", "comman": "comment",
     "sava": "ça va", "sa va": "ça va", "savva": "ça va", "cava": "ça va",
     "cv": "ça va", "koman": "comment", "coment": "comment", "komment": "comment",
     "keske": "qu'est-ce que", "koi": "quoi", "kwa": "quoi", "pk": "pourquoi",
@@ -68,6 +69,13 @@ VOCABULAIRE = [
     "temps", "météo", "musique", "film", "série", "livre", "jeu",
     "manger", "manger", "boire", "dormir", "travail", "école", "sport",
     "ami", "amie", "famille", "amour", "cœur", "vie", "monde",
+    "capitale", "pays", "ville", "continent", "langue", "monnaie",
+    "heure", "jour", "date", "an", "année", "mois", "semaine",
+    "paris", "lyon", "marseille", "bordeaux", "londres", "madrid",
+    "rome", "berlin", "tokyo", "france", "espagne", "italie",
+    "allemagne", "japon", "chine", "canada", "maroc", "russie",
+    "terre", "lune", "soleil", "mars", "jupiter", "eau", "oxygène",
+    "atome", "étoile", "planète", "chat", "chien", "dauphin",
     "ordinateur", "programme", "code", "python", "fichier", "projet",
 ]
 
@@ -99,14 +107,25 @@ def nettoyer(texte: str) -> str:
 
 def corriger_mot(mot: str) -> str:
     """Corrige un mot via le dictionnaire, puis par similarité phonétique."""
-    if mot in ABREVIATIONS:
-        return ABREVIATIONS[mot]
+    bas = mot.lower()
+    if bas in ABREVIATIONS:
+        return ABREVIATIONS[bas]
 
-    cle = _retirer_accents_sauf_cedille(mot)
-    if cle in VOCABULAIRE_CLES and mot not in VOCABULAIRE:
+    cle = _retirer_accents_sauf_cedille(bas)
+    if cle in VOCABULAIRE_CLES:
         return VOCABULAIRE_CLES[cle]
 
-    if len(mot) >= MIN_LEN_FUZZY and not mot.isalpha() is False:
+    # les formes apostrophées (m'appelle, j'ai, qu'est-ce) portent la
+    # grammaire : jamais de correction phonétique dessus
+    if "'" in bas:
+        return bas
+
+    # un mot avec une majuscule est probablement un nom propre : on ne
+    # doit pas le « corriger » (Eole ≠ école)
+    if any(c.isupper() for c in mot):
+        return bas
+
+    if len(bas) >= MIN_LEN_FUZZY:
         meilleure, score = None, 0.0
         for ref_cle, ref in VOCABULAIRE_CLES.items():
             score_ref = SequenceMatcher(None, cle, ref_cle).ratio()
@@ -114,15 +133,21 @@ def corriger_mot(mot: str) -> str:
                 meilleure, score = ref, score_ref
         if score >= SIMILARITE_MIN:
             return meilleure
-    return mot
+    return bas
+
+
+# ponctuation conservée : elle porte du sens (questions, calculs)
+CARACTERES_GARDES = r"\w@'çéàèùêâôîûëïüÿœ+\-*/%?!=×÷"
 
 
 def normaliser(texte: str) -> str:
     """Point d'entrée : message utilisateur → texte normalisé compréhensible."""
-    texte = nettoyer(texte)
+    texte = re.sub(r"\s+", " ", texte.strip())
     mots = []
     for brut in texte.split():
-        mot = re.sub(r"^[^\w@'çéàèùêâôîûëïüÿœ-]+|[^\w@'çéàèùêâôîûëïüÿœ-]+$", "", brut)
+        mot = re.sub(
+            rf"^[^{CARACTERES_GARDES}]+|[^{CARACTERES_GARDES}]$", "", brut
+        )
         if not mot:
             continue
         mots.append(corriger_mot(mot))

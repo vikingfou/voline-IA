@@ -1,0 +1,4 @@
+numpy>=1.24
+tokenizers>=0.15
+torch>=2.2
+gguf>=0.10
