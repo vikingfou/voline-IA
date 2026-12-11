@@ -7,8 +7,10 @@ de VOLINE — seul le conteneur change de format.
 
 Le format est celui d'un GPT2 : mêmes noms de tenseurs, mêmes
 métadonnées, pré-tokeniseur « gpt2 » (notre BPE ByteLevel suit la
-même segmentation). llama.cpp ne sert qu'à l'exécution du modèle,
-lors de la conversation (python main.py).
+même segmentation). C'est le moteur maison de VOLINE
+(voline/moteur/proprietaire.py) qui lit ce fichier pour la
+conversation. L'ancien GGUF est toujours sauvegardé avant d'être
+remplacé : le cerveau actuel n'est jamais écrasé sans repli.
 """
 
 import argparse
@@ -169,6 +171,11 @@ def exporter(chemin_modele: str = CHECKPOINT_DEFAUT,
     exporter_gpt2(chemin_modele, dossier_tokeniseur, dossier_export)
     if verbeux:
         print(f"Export GPT2 (copie de contrôle) écrit dans {dossier_export}")
+    if os.path.exists(fichier_gguf):
+        from voline.sauvegarde import proteger_fichier
+        proteger_fichier(fichier_gguf, raison="avant-nouveau-cerveau")
+        if verbeux:
+            print("Ancien cerveau mis à l'abri dans data/sauvegardes")
     convertir_en_gguf(chemin_modele, dossier_tokeniseur, fichier_gguf)
     if verbeux:
         taille = os.path.getsize(fichier_gguf) / (1024 * 1024)

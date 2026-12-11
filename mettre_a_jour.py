@@ -3,11 +3,12 @@
 Lancement :
     python mettre_a_jour.py
 
-Récupère les dernières nouveautés du projet (git pull) puis vérifie les
-bibliothèques installées. VOLINE fait déjà ça toute seule pendant les
-conversations (clés « maj_auto » et « intervalle_maj » de config.json,
-vérification toutes les 5 minutes par défaut) ; ce script sert si tu
-veux rafraîchir sans lancer de conversation.
+Optionnel : récupère les dernières nouveautés du projet (git pull) puis
+vérifie les bibliothèques installées. VOLINE fonctionne entièrement sans
+cela — la mise à jour distante est désactivée par défaut (clé
+« maj_auto » de config.json) et tout est sauvegardé localement
+(python sauvegarder.py). Ce script ne sert que si tu utilises Git et
+veux rafraîchir le code à la main.
 """
 
 import os

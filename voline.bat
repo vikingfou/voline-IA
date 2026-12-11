@@ -1,6 +1,5 @@
 @echo off
-rem Lancement de VOLINE : mise a jour automatique puis conversation.
+rem Lancement de VOLINE : tout est local, aucune mise a jour distante.
 cd /d "%~dp0"
-python mettre_a_jour.py
 python main.py
 pause

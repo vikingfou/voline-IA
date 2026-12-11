@@ -36,22 +36,45 @@ python main.py
 Si aucun GGUF n'est trouvé, ou s'il est illisible, VOLINE affiche une
 erreur claire avec la marche à suivre.
 
-## Rester à jour
+## Tout reste sur ton PC
 
-Plus besoin de taper `git pull` : pendant les conversations, VOLINE
-vérifie les nouveautés du projet **toutes les 5 minutes** en tâche de
-fond (réglable avec `maj_auto` et `intervalle_maj` dans config.json).
-Quand elle récupère quelque chose, elle te le dit et un redémarrage
-applique la mise à jour. Rien n'est jamais bloquant : sans réseau, sans
-Git, ou installée en ZIP, elle fonctionne quand même.
+VOLINE est **autonome** : elle démarre, discute, apprend et se
+sauvegarde sans GitHub, sans serveur, sans réseau. Aucun `git pull` n'est
+nécessaire — la mise à jour distante est désactivée par défaut
+(`maj_auto: false` dans config.json ; remets `true` si tu utilises Git
+et veux la réactiver).
 
-À la demande, hors conversation :
+### Sauvegardes automatiques
+
+À chaque démarrage, VOLINE capture l'état complet du projet (code,
+config, mémoire SQLite, cerveau entraîné, GGUF, corpus) dans
+`data/sauvegardes/`. Le contenu est stocké **une seule fois** par
+empreinte SHA-256 : sauvegarder souvent ne coûte presque rien, même
+avec un gros cerveau. Avant tout remplacement du GGUF (nouvel export),
+l'ancien cerveau est mis à l'abri automatiquement.
+
+En ligne de commande :
 
 ```bash
-python mettre_a_jour.py        # nouveautés + bibliothèques
+python sauvegarder.py                      # nouvelle sauvegarde
+python sauvegarder.py --liste              # historique
+python sauvegarder.py --restaurer derniere # retour en arrière (confirmation)
+python sauvegarder.py --purger             # ménage au-delà de la limite
 ```
 
-Sous Windows, `voline.bat` (double-clic) met à jour puis lance VOLINE.
+Dans le chat : `/sauvegardes` affiche l'historique. Restaurer crée
+**d'abord** un point de restauration de l'état actuel, et n'efface
+jamais les fichiers apparus depuis. Rétention : les 10 dernières
+sauvegardes (`sauvegardes_gardees` dans config.json).
+
+À la demande, hors conversation, si tu utilises Git :
+
+```bash
+python mettre_a_jour.py        # nouveautés distantes + bibliothèques (optionnel)
+```
+
+Sous Windows, `voline.bat` (double-clic) lance VOLINE, sans rien
+télécharger.
 
 ## Le GGUF de VOLINE : son propre cerveau génératif
 
@@ -138,8 +161,10 @@ python entrainer.py --epoques 60
 | `dossier_neurone` | dossier du cerveau entraîné (`data/neurone`) |
 | `dossier_tokeniseur` | tokeniseur du modèle génératif (`data/generatif/tokeniseur`) |
 | `top_k` | échantillonnage : nombre de tokens candidats (40 ; 0 = tous) |
-| `maj_auto` | mise à jour automatique du projet pendant les conversations (true) |
+| `maj_auto` | mise à jour distante git — désactivée par défaut, tout est local (false) |
 | `intervalle_maj` | intervalle entre deux vérifications en secondes (300 = 5 min) |
+| `sauvegarde_auto` | capture de l'état du projet à chaque démarrage (true) |
+| `sauvegardes_gardees` | nombre de sauvegardes conservées (10) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
@@ -159,6 +184,7 @@ la clé `modele`.
 ```
 voline/
 ├── configuration.py       lecture de config.json, valeurs par défaut
+├── sauvegarde.py          sauvegardes locales versionnées, dédupliquées, restaurables
 ├── neuronal/
 │   ├── texte.py           vectorisation du français (n-grammes hachés, from scratch)
 │   ├── reseau.py          réseau multicouche numpy : init aléatoire, rétropropagation,
@@ -181,7 +207,8 @@ voline/
 ├── moteur/
 │   ├── neuronal.py        chargement GGUF externe (llama-cpp-python) + génération
 │   ├── proprietaire.py    moteur maison de VOLINE : lecture GGUF + transformeur numpy
-│   └── prompt.py          prompt système (personnalité) + contexte mémoire
+│   ├── prompt.py          prompt système (personnalité) + contexte mémoire
+│   └── (miseajour.py)     mise à jour git OPTIONNELLE (désactivée par défaut)
 ├── knowledge/
 │   ├── donnees.py         connaissances de départ, écrites à la main
 │   └── base.py            recherche tolérante aux fautes, fusion avec l'appris
@@ -196,7 +223,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     103 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, mise à jour)
+tests/                     113 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, mise à jour)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)

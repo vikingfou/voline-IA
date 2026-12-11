@@ -9,7 +9,9 @@
   "dossier_neurone": "data/neurone",
   "dossier_tokeniseur": "data/generatif/tokeniseur",
   "top_k": 40,
-  "maj_auto": true,
+  "maj_auto": false,
   "intervalle_maj": 300,
+  "sauvegarde_auto": true,
+  "sauvegardes_gardees": 10,
   "threads": 0
 }

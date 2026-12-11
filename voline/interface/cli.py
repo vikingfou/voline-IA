@@ -7,6 +7,7 @@ absent ou impossible à charger, une erreur claire est affichée.
 Commandes disponibles :
   /aide            affiche l'aide
   /memoire         profil, corrections et connaissances retenus
+  /sauvegardes     historique des sauvegardes locales
   /oublier <sujet> supprime une connaissance (correction utilisateur)
   /quitter         ferme VOLINE (la mémoire persiste)
 """
@@ -22,6 +23,7 @@ from voline.memory.memoire import Memoire
 from voline.miseajour import SurveillantMiseAJour
 from voline.moteur.proprietaire import MoteurVoline, creer_moteur
 from voline.moteur.prompt import PROMPT_SYSTEME
+from voline.sauvegarde import ErreurSauvegarde, lister as lister_sauvegardes
 
 BANNIERE = r"""
   ██╗   ██╗ ██████╗ ██╗     ██╗███╗   ██╗███████╗
@@ -36,6 +38,7 @@ BANNIERE = r"""
 AIDE = """Commandes :
   /aide             cette aide
   /memoire          ce que j'ai retenu (profil, corrections, connaissances)
+  /sauvegardes      mes sauvegardes locales (historique restaurable)
   /oublier <sujet>  j'oublie un sujet (tu peux me corriger)
   /quitter          je m'en vais (ma mémoire reste en place)
 
@@ -69,8 +72,31 @@ def demarrer_cerveau(config: dict):
     return Cerveau(memoire, moteur), moteur
 
 
+def sauvegarder_au_demarrage(config: dict):
+    if not config.get("sauvegarde_auto", True):
+        return
+    try:
+        from voline.sauvegarde import creer
+        creer(raison="demarrage",
+              garde=int(config.get("sauvegardes_gardees", 10)))
+    except (ErreurSauvegarde, OSError) as erreur:
+        print(f"[sauvegarde] ignorée : {erreur}")
+
+
+def afficher_sauvegardes():
+    sauvegardes = lister_sauvegardes()
+    if not sauvegardes:
+        print("  (aucune sauvegarde : lance python sauvegarder.py)")
+        return
+    print(f"  {len(sauvegardes)} sauvegarde(s) sur ton PC (data/sauvegardes) :")
+    for manifeste in sauvegardes[:10]:
+        print(f"  • {manifeste['id']}  {manifeste['date']}  "
+              f"({manifeste['raison']})")
+    print("  Restauration : python sauvegarder.py --restaurer derniere")
+
+
 def surveiller_mises_a_jour(config: dict):
-    if not config.get("maj_auto", True):
+    if not config.get("maj_auto", False):
         return
     intervalle = int(config.get("intervalle_maj", 300))
     SurveillantMiseAJour(intervalle).demarrer()
@@ -82,6 +108,7 @@ def boucle():
     print(BANNIERE)
     try:
         config = charger_config()
+        sauvegarder_au_demarrage(config)
         surveiller_mises_a_jour(config)
         cerveau, moteur = demarrer_cerveau(config)
     except (ErreurMoteur, ErreurConfiguration) as erreur:
@@ -116,6 +143,9 @@ def boucle():
             continue
         if commande == "/memoire":
             afficher_memoire(cerveau)
+            continue
+        if commande in ("/sauvegardes", "/sauvegarde"):
+            afficher_sauvegardes()
             continue
         if commande.startswith("/oublier"):
             sujet = brut[len("/oublier"):].strip()
