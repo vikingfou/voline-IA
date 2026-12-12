@@ -33,6 +33,8 @@ DEFAUTS = {
     "config_generatif": "demo",
     "exploration_pages": 5,
     "sites_exploration": ["wikipedia", "wikisource"],
+    "bourse_symbole": "BTCUSDT",
+    "bourse_intervalle": 10,
     "threads": 0,
 }
 

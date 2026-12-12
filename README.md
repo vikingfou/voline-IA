@@ -218,9 +218,28 @@ python entrainer.py --epoques 60
 | `exploration_pages` | pages prises au hasard par site à chaque session (5) |
 | `sites_exploration` | sites d'exploration aléatoire (wikipedia, wikisource) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
+| `bourse_symbole` | paire affichée par la fenêtre bourse (BTCUSDT) |
+| `bourse_intervalle` | secondes entre deux rafraîchissements des cours (10) |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
 la clé `modele`.
+
+## La fenêtre bourse (première version)
+
+```bash
+python interface_bourse.py
+```
+
+Une fenêtre VOLINE avec le cours du Bitcoin en direct : prix en grand,
+variation sur 24 h (verte ou rouge), plus haut/plus bas du jour et une
+petite courbe des derniers cours. Les prix arrivent en tâche de fond,
+la fenêtre ne se fige jamais.
+
+Pour l'instant la source est l'API **publique de Binance** (sans clé,
+sans inscription) — le branchement officiel **cTrader** (openapi.ctrader.com,
+compte développeur + application personnelle) viendra à l'étape suivante :
+la fenêtre ne changera pas, seule la source sera remplacée. Lecture
+seule : VOLINE consulte les prix, elle ne passe aucun ordre.
 
 ## Commandes dans le chat
 
@@ -278,7 +297,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     132 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto)
+tests/                     137 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto, bourse)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)
