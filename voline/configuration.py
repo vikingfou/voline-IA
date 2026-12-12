@@ -34,7 +34,13 @@ DEFAUTS = {
     "exploration_pages": 5,
     "sites_exploration": ["wikipedia", "wikisource"],
     "bourse_symbole": "BTCUSDT",
-    "bourse_intervalle": 10,
+    "bourse_intervalle": 5,
+    "bourse_source": "binance",
+    "bourse_unite": "M1",
+    "ctrader_client_id": "",
+    "ctrader_secret": "",
+    "ctrader_redirect": "http://localhost:8080/",
+    "ctrader_compte": "demo",
     "threads": 0,
 }
 

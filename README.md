@@ -219,27 +219,45 @@ python entrainer.py --epoques 60
 | `sites_exploration` | sites d'exploration aléatoire (wikipedia, wikisource) |
 | `threads` | cœurs CPU utilisés (0 = automatique, modèle externe) |
 | `bourse_symbole` | paire affichée par la fenêtre bourse (BTCUSDT) |
-| `bourse_intervalle` | secondes entre deux rafraîchissements des cours (10) |
+| `bourse_intervalle` | secondes entre deux rafraîchissements des cours (5) |
+| `bourse_source` | source des cours : `binance` ou `ctrader` |
+| `bourse_unite` | unité de temps des chandeliers (M1) |
+| `ctrader_client_id` / `ctrader_secret` | identifiants de ton application openapi.ctrader.com |
 
 Le GGUF est remplaçable à tout moment : remplace le fichier ou change
 la clé `modele`.
 
-## La fenêtre bourse (première version)
+## La fenêtre bourse — cours en direct et chandeliers
 
 ```bash
 python interface_bourse.py
 ```
 
-Une fenêtre VOLINE avec le cours du Bitcoin en direct : prix en grand,
-variation sur 24 h (verte ou rouge), plus haut/plus bas du jour et une
-petite courbe des derniers cours. Les prix arrivent en tâche de fond,
-la fenêtre ne se fige jamais.
+Une fenêtre VOLINE : prix en grand, variation, plus haut/plus bas,
+ligne OHLC de la bougie en cours et une **vraie grille de chandeliers
+japonais** qui se forme en direct (la dernière bougie suit le prix
+temps réel). Boutons M1/M5/M15/M30/H1 pour changer d'unité de temps.
+Les prix arrivent en tâche de fond, la fenêtre ne se fige jamais.
 
-Pour l'instant la source est l'API **publique de Binance** (sans clé,
-sans inscription) — le branchement officiel **cTrader** (openapi.ctrader.com,
-compte développeur + application personnelle) viendra à l'étape suivante :
-la fenêtre ne changera pas, seule la source sera remplacée. Lecture
-seule : VOLINE consulte les prix, elle ne passe aucun ordre.
+**Deux sources** (config.json, clé `bourse_source`) :
+
+- `binance` (par défaut) : API publique, sans clé ni inscription —
+  parfaite pour le Bitcoin et les cryptos ;
+- `ctrader` : l'API officielle cTrader (chandeliers + ticks en direct,
+  or, forex, indices, NASDAQ). Première connexion, à faire une fois :
+
+```bash
+pip install ctrader-open-api
+python connecter_ctrader.py
+```
+
+Le script guide pas à pas : tu crées ton application sur
+[openapi.ctrader.com](https://openapi.ctrader.com) (même login que ton
+compte cTrader), tu autorises VOLINE dans le navigateur, tu recopies le
+code, tu choisis ton compte (démo conseillé pour commencer) — puis tu
+mets `"bourse_source": "ctrader"` dans config.json. Le jeton reste sur
+ton PC. Lecture seule : VOLINE consulte les prix, elle ne passe aucun
+ordre.
 
 ## Commandes dans le chat
 
@@ -297,7 +315,7 @@ voline/
 │   └── problemes.py       petits problèmes énoncés en mots
 └── interface/
     └── cli.py             chat dans le terminal
-tests/                     137 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto, bourse)
+tests/                     144 tests (moteur, mémoire, conversations, compréhension, neurone, génératif, moteur maison, sauvegardes, apprentissage auto, bourse, cTrader)
 corpus/                    corpus d'entraînement de VOLINE (ajoute tes .txt ici)
 data/modeles/              ← GGUF : téléchargé ou fabriqué par exporter_gguf.py (non versionné)
 data/generatif/            points de contrôle du modèle génératif (non versionné)
