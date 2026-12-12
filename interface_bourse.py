@@ -14,7 +14,7 @@ Le cTrader officiel branchera cette même fenêtre à l'étape suivante
 import sys
 
 from voline.bourse.cours import SurveillantCours
-from voline.configuration import charger
+from voline.configuration import charger_config
 
 FOND = "#1a1626"
 ENCRE = "#f2eee9"
@@ -48,7 +48,7 @@ def dessiner_courbe(canvas, valeurs: list, largeur: int, hauteur: int,
 
 
 def lancer():
-    config = charger()
+    config = charger_config()
     symbole = config.get("bourse_symbole", "BTCUSDT")
     intervalle = float(config.get("bourse_intervalle", 10))
 
